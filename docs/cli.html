@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLI reference — company-corpus-kit</title>
+<meta name="description" content="Every corpuskit subcommand, flag and default, plus exit codes.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+<nav>
+  <a href="index.html">Home</a>
+  <a href="architecture.html">Architecture</a>
+  <a href="cli.html">CLI reference</a>
+  <a href="schema.html">Data schema</a>
+  <a href="faq.html">FAQ &amp; limits</a>
+</nav>
+
+<header class="sub">
+  <h1>CLI reference</h1>
+  <p class="tag">All six subcommands, their flags and defaults, and what the exit codes mean.</p>
+</header>
+
+<h2>Commands</h2>
+<table>
+  <thead><tr><th>Command</th><th>Argument / flag</th><th>Default</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td rowspan="7"><code>build</code></td><td><code>input</code></td><td>—</td><td>Mail + document tree to ingest. Must be an existing directory.</td></tr>
+    <tr><td><code>-o</code>, <code>--out</code></td><td><code>out</code></td><td>Output directory for <code>corpus.jsonl</code>, <code>chunks.jsonl</code>, <code>redaction-tokens.json</code>, <code>report.json</code>.</td></tr>
+    <tr><td><code>--acl</code></td><td>—</td><td><code>acl.json</code>: <code>{default, rules[{glob, acl}], stale[glob]}</code>. Without it every chunk is public.</td></tr>
+    <tr><td><code>--names</code></td><td>—</td><td>File with one person name per line; enables <code>PERSON</code> redaction.</td></tr>
+    <tr><td><code>--mapping</code></td><td><code>../redaction-map.json</code></td><td>Where the token → original mapping is written. Keep it out of the corpus directory.</td></tr>
+    <tr><td><code>--no-redact</code></td><td>off</td><td>Skip redaction. Only for synthetic test data.</td></tr>
+    <tr><td><code>--chunk</code> / <code>--overlap</code></td><td><code>1500</code> / <code>200</code></td><td>Chunk size and overlap in characters.</td></tr>
+
+    <tr><td rowspan="5"><code>search</code></td><td><code>corpus</code></td><td>—</td><td>Output directory of <code>build</code>; must contain <code>chunks.jsonl</code>.</td></tr>
+    <tr><td><code>query</code></td><td>—</td><td>Free-text query.</td></tr>
+    <tr><td><code>--as</code></td><td>—</td><td>Principal, e.g. <code>group:hr</code>. Repeatable. Omit for no ACL filtering.</td></tr>
+    <tr><td><code>-k</code></td><td><code>5</code></td><td>Number of hits.</td></tr>
+    <tr><td><code>--exclude-stale</code></td><td>off</td><td>Drop chunks whose status is <code>superseded</code>.</td></tr>
+
+    <tr><td rowspan="4"><code>eval</code></td><td><code>corpus</code></td><td>—</td><td>Output directory of <code>build</code>; must contain <code>chunks.jsonl</code>.</td></tr>
+    <tr><td><code>--gold</code></td><td>—</td><td><code>gold.json</code>: a list of objects, each with a <code>question</code>.</td></tr>
+    <tr><td><code>--acl</code></td><td>—</td><td>Principal to simulate for the ACL-leak gate. Repeatable.</td></tr>
+    <tr><td><code>-k</code></td><td><code>5</code></td><td>Top-k used by the citation gate.</td></tr>
+
+    <tr><td rowspan="2"><code>leak</code></td><td><code>mapping</code></td><td>—</td><td>Path to <code>redaction-map.json</code> (a JSON object of token → original).</td></tr>
+    <tr><td><code>answers</code></td><td>—</td><td>Text file, one answer per line.</td></tr>
+
+    <tr><td rowspan="4"><code>style</code></td><td><code>corpus</code></td><td>—</td><td>Output directory of <code>build</code>; must contain <code>corpus.jsonl</code>.</td></tr>
+    <tr><td><code>-o</code>, <code>--out</code></td><td><code>style-data</code></td><td>Where <code>train.jsonl</code> / <code>valid.jsonl</code> are written.</td></tr>
+    <tr><td><code>--min-chars</code></td><td><code>80</code></td><td>Minimum body length for both sides of a pair.</td></tr>
+    <tr><td><code>--valid-frac</code></td><td><code>0.1</code></td><td>Validation fraction (only applied when there are more than nine pairs).</td></tr>
+
+    <tr><td rowspan="3"><code>lora</code></td><td><code>--model</code></td><td><code>mlx-community/Qwen2.5-7B-Instruct-4bit</code></td><td>Base model for the style adapter.</td></tr>
+    <tr><td><code>--data</code></td><td><code>style-data</code></td><td>Directory holding the pair files.</td></tr>
+    <tr><td><code>--iters</code></td><td><code>300</code></td><td>Training iterations.</td></tr>
+  </tbody>
+</table>
+
+<h2>Exit codes</h2>
+<table>
+  <thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>0</code></td><td>Success.</td></tr>
+    <tr><td><code>1</code></td><td><code>leak</code> found at least one pre-redaction value in the answers.</td></tr>
+    <tr><td><code>2</code></td><td>Usage or validation error — a missing path, unparseable JSON, an empty principal, or a <code>--gold</code> file that is not a list of objects with a <code>question</code>. The message goes to stderr as <code>corpuskit: error: …</code>.</td></tr>
+  </tbody>
+</table>
+
+<h2>Examples</h2>
+<pre><code>corpuskit build /path/to/company -o out --acl acl.json --names names.txt
+corpuskit search out "what is the holiday policy" --as group:hr -k 5 --exclude-stale
+corpuskit eval out --gold gold.json --acl group:all
+corpuskit leak redaction-map.json answers.txt
+corpuskit style out -o style-data
+corpuskit lora --model mlx-community/Qwen2.5-7B-Instruct-4bit --data style-data</code></pre>
+
+<footer>
+  <p>MIT licensed · <a href="index.html">Home</a> ·
+     <a href="https://github.com/Mine-FNL/company-corpus-kit">GitHub</a></p>
+</footer>
+
+</div>
+</body>
+</html>

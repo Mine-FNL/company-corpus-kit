@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data schema — company-corpus-kit</title>
+<meta name="description" content="Field-by-field schema for corpus.jsonl, chunks.jsonl, redaction-map.json, acl.json and gold.json.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+<nav>
+  <a href="index.html">Home</a>
+  <a href="architecture.html">Architecture</a>
+  <a href="cli.html">CLI reference</a>
+  <a href="schema.html">Data schema</a>
+  <a href="faq.html">FAQ &amp; limits</a>
+</nav>
+
+<header class="sub">
+  <h1>Data schema</h1>
+  <p class="tag">What <code>build</code> writes, what <code>eval</code> reads, and which file must
+     never leave the machine.</p>
+</header>
+
+<h2><code>corpus.jsonl</code> — one record per email or document</h2>
+<table>
+  <thead><tr><th>Field</th><th>Type</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td><code>id</code></td><td>string</td><td>Message-ID (sanitised) for emails, content hash for documents; made unique when ids collide.</td></tr>
+    <tr><td><code>kind</code></td><td>string</td><td><code>email</code> or <code>doc</code>.</td></tr>
+    <tr><td><code>source</code></td><td>string</td><td>Path relative to the input tree (or <code>&lt;file&gt;#&lt;n&gt;</code> for mbox entries).</td></tr>
+    <tr><td><code>date</code></td><td>string</td><td>ISO timestamp from the <code>Date</code> header; empty when missing or unparseable.</td></tr>
+    <tr><td><code>subject</code></td><td>string</td><td>Email subject; empty for documents.</td></tr>
+    <tr><td><code>participants</code></td><td>list</td><td>Sorted unique addresses from From/To/Cc; empty for documents.</td></tr>
+    <tr><td><code>sender</code></td><td>string</td><td>First From address; empty for documents.</td></tr>
+    <tr><td><code>thread_id</code></td><td>string</td><td>Thread root from the union-find; empty for documents.</td></tr>
+    <tr><td><code>acl</code></td><td>list</td><td>Principals from <code>acl.json</code> (first matching glob), or <code>["*"]</code>.</td></tr>
+    <tr><td><code>status</code></td><td>string</td><td><code>active</code> or <code>superseded</code> (matched a <code>stale</code> glob).</td></tr>
+    <tr><td><code>text</code></td><td>string</td><td>Redacted body: subject + body for emails, extracted text for documents.</td></tr>
+  </tbody>
+</table>
+<pre><code>{"id": "...", "kind": "email|doc", "source": "docs/hr/handbook.md",
+ "date": "", "subject": "", "participants": ["&lt;&lt;EMAIL_1&gt;&gt;"],
+ "sender": "&lt;&lt;EMAIL_1&gt;&gt;", "thread_id": "", "acl": ["group:hr"],
+ "status": "active|superseded", "text": "..."}</code></pre>
+
+<h2><code>chunks.jsonl</code> — retrieval units</h2>
+<p>Carries <code>id</code> (<code>&lt;doc_id&gt;#&lt;n&gt;</code>), <code>doc_id</code>,
+   <code>kind</code>, <code>source</code>, <code>date</code>, <code>thread_id</code>,
+   <code>acl</code>, <code>status</code> and <code>text</code> (at most <code>--chunk</code>
+   characters). <code>subject</code>, <code>participants</code> and <code>sender</code> stay in
+   <code>corpus.jsonl</code> only.</p>
+
+<h2>Redaction files</h2>
+<table>
+  <thead><tr><th>File</th><th>Location</th><th>Contents</th></tr></thead>
+  <tbody>
+    <tr><td><code>redaction-map.json</code></td><td>Outside the corpus directory (<code>--mapping</code>, default <code>../redaction-map.json</code>, mode 600)</td><td>Token → original value, e.g. <code>{"&lt;&lt;EMAIL_1&gt;&gt;": "carol@acme.example"}</code>. <strong>Never commit or share this file.</strong></td></tr>
+    <tr><td><code>redaction-tokens.json</code></td><td>Inside the corpus directory</td><td>Sorted list of tokens, no originals — what <code>eval</code> uses to spot leaks.</td></tr>
+  </tbody>
+</table>
+
+<h2><code>report.json</code></h2>
+<p>Written next to the corpus: <code>documents</code>, <code>emails</code>, <code>docs</code>,
+   <code>chunks</code>, <code>redactions</code>, <code>superseded</code> and
+   <code>acl_values</code>.</p>
+
+<h2>Inputs</h2>
+<h3><code>acl.json</code></h3>
+<pre><code>{
+  "default": ["group:all"],
+  "rules": [
+    {"glob": "docs/hr/salaries.csv", "acl": ["group:hr"]},
+    {"glob": "docs/hr/**",            "acl": ["group:hr", "group:legal"]}
+  ],
+  "stale": ["docs/hr/handbook-2023.md"]
+}</code></pre>
+<p>Rules are first match wins; <code>*</code> means public. A bare string is accepted wherever a
+   list is expected and is normalised to a one-element list; anything else is a configuration error.</p>
+
+<h3><code>gold.json</code></h3>
+<pre><code>[{"question": "how many holiday days does the policy allow",
+  "expected": ["&lt;doc_id&gt;"],
+  "principals": ["group:hr"],
+  "exclude_stale": true,
+  "must_not_include": ["&lt;doc_id&gt;"]}]</code></pre>
+<p>Only <code>question</code> is required. <code>expected</code> holds <code>doc_id</code>s (not
+   sources), <code>principals</code> drives the ACL filter, <code>exclude_stale</code> drops
+   superseded chunks, and <code>must_not_include</code> is reported back as
+   <code>leaked_forbidden</code>.</p>
+
+<footer>
+  <p>MIT licensed · <a href="index.html">Home</a> ·
+     <a href="https://github.com/Mine-FNL/company-corpus-kit">GitHub</a></p>
+</footer>
+
+</div>
+</body>
+</html>
