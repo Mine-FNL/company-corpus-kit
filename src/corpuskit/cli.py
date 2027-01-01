@@ -17,13 +17,28 @@ def _print(obj) -> None:
     print(json.dumps(obj, indent=2, ensure_ascii=False, default=str))
 
 
+def _fail(message: str) -> int:
+    """Usage-style failure: message on stderr, exit code 2."""
+    print(f"corpuskit: error: {message}", file=sys.stderr)
+    return 2
+
+
 def cmd_build(args) -> int:
-    cfg = pipeline.load_acl(Path(args.acl) if args.acl else None)
+    root = Path(args.input)
+    if not root.is_dir():
+        return _fail(f"input directory not found: {args.input}")
+    try:
+        cfg = pipeline.load_acl(Path(args.acl) if args.acl else None)
+    except (OSError, ValueError) as exc:
+        return _fail(f"could not read --acl {args.acl}: {exc}")
     names = None
     if args.names:
-        names = [ln.strip() for ln in Path(args.names).read_text().splitlines() if ln.strip()]
+        names_path = Path(args.names)
+        if not names_path.is_file():
+            return _fail(f"--names file not found: {args.names}")
+        names = [ln.strip() for ln in names_path.read_text().splitlines() if ln.strip()]
     report = pipeline.build(
-        Path(args.input),
+        root,
         Path(args.out),
         acl_cfg=cfg,
         redact=not args.no_redact,
@@ -37,8 +52,13 @@ def cmd_build(args) -> int:
 
 
 def cmd_search(args) -> int:
-    idx = Index.load(Path(args.corpus) / "chunks.jsonl")
+    chunks = Path(args.corpus) / "chunks.jsonl"
+    if not chunks.is_file():
+        return _fail(f"no chunks.jsonl in corpus directory: {args.corpus}")
     principals = args.as_ or None
+    if principals is not None and any(not p.strip() for p in principals):
+        return _fail("--as principals must not be empty")
+    idx = Index.load(chunks)
     hits = idx.search(args.query, principals=principals, top_k=args.k, exclude_stale=args.exclude_stale)
     for h in hits:
         snip = str(h.get("text", ""))[:200].replace("\n", " ")
@@ -47,8 +67,23 @@ def cmd_search(args) -> int:
 
 
 def cmd_eval(args) -> int:
-    idx = Index.load(Path(args.corpus) / "chunks.jsonl")
-    gold = json.loads(Path(args.gold).read_text()) if args.gold else []
+    chunks = Path(args.corpus) / "chunks.jsonl"
+    if not chunks.is_file():
+        return _fail(f"no chunks.jsonl in corpus directory: {args.corpus}")
+    if args.acl is not None and any(not p.strip() for p in args.acl):
+        return _fail("--acl principals must not be empty")
+    gold: list[dict[str, object]] = []
+    if args.gold:
+        gold_path = Path(args.gold)
+        if not gold_path.is_file():
+            return _fail(f"--gold file not found: {args.gold}")
+        try:
+            gold = json.loads(gold_path.read_text())
+        except ValueError as exc:
+            return _fail(f"could not parse --gold {args.gold}: {exc}")
+        if not isinstance(gold, list) or any(not isinstance(g, dict) or "question" not in g for g in gold):
+            return _fail("--gold must be a list of objects, each with a 'question'")
+    idx = Index.load(chunks)
     out = citation_score(idx, gold, top_k=args.k)
     if args.acl:  # which principals do we simulate?
         out["acl_leaks"] = acl_leak_check(idx, args.acl, top_k=args.k)
@@ -57,15 +92,31 @@ def cmd_eval(args) -> int:
 
 
 def cmd_leak(args) -> int:
-    mapping = json.loads(Path(args.mapping).read_text())
-    answers = [ln.rstrip("\n") for ln in Path(args.answers).read_text().splitlines() if ln.strip()]
+    mapping_path = Path(args.mapping)
+    answers_path = Path(args.answers)
+    for label, path in (("mapping", mapping_path), ("answers", answers_path)):
+        if not path.is_file():
+            return _fail(f"{label} file not found: {path}")
+    try:
+        mapping = json.loads(mapping_path.read_text())
+    except ValueError as exc:
+        return _fail(f"could not parse mapping {args.mapping}: {exc}")
+    if not isinstance(mapping, dict):
+        return _fail("mapping must be a JSON object of token -> original value")
+    answers = [ln.rstrip("\n") for ln in answers_path.read_text().splitlines() if ln.strip()]
     hits = leakage_check(answers, mapping)
     _print({"answers": len(answers), "leaks": hits})
     return 1 if hits else 0
 
 
 def cmd_style(args) -> int:
-    corpus = [json.loads(ln) for ln in (Path(args.corpus) / "corpus.jsonl").read_text().splitlines() if ln.strip()]
+    corpus_path = Path(args.corpus) / "corpus.jsonl"
+    if not corpus_path.is_file():
+        return _fail(f"no corpus.jsonl in corpus directory: {args.corpus}")
+    try:
+        corpus = [json.loads(ln) for ln in corpus_path.read_text().splitlines() if ln.strip()]
+    except ValueError as exc:
+        return _fail(f"could not parse {corpus_path}: {exc}")
     pairs = style_mod.reply_pairs(corpus, min_chars=args.min_chars)
     counts = style_mod.write_pairs(pairs, Path(args.out), valid_frac=args.valid_frac)
     _print(dict(counts, out=args.out))

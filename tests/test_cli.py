@@ -160,24 +160,24 @@ def test_build_without_input_exits_with_usage_error():
     assert exc.value.code == 2
 
 
-def test_search_on_a_missing_corpus_raises(tmp_path):
-    with pytest.raises(FileNotFoundError):
-        main(["search", str(tmp_path / "nope"), "query"])
+def test_search_on_a_missing_corpus_fails(tmp_path, capsys):
+    assert main(["search", str(tmp_path / "nope"), "query"]) == 2
+    assert "no chunks.jsonl" in capsys.readouterr().err
 
 
-def test_eval_with_a_missing_gold_file_raises(tmp_path):
-    with pytest.raises(FileNotFoundError):
-        main(["eval", str(tmp_path), "--gold", str(tmp_path / "nope.json")])
+def test_eval_with_a_missing_gold_file_fails(tmp_path, capsys):
+    assert main(["eval", str(tmp_path), "--gold", str(tmp_path / "nope.json")]) == 2
+    assert "no chunks.jsonl" in capsys.readouterr().err
 
 
-def test_leak_with_a_missing_mapping_raises(tmp_path):
-    with pytest.raises(FileNotFoundError):
-        main(["leak", str(tmp_path / "nope.json"), str(tmp_path / "answers.txt")])
+def test_leak_with_a_missing_mapping_fails(tmp_path, capsys):
+    assert main(["leak", str(tmp_path / "nope.json"), str(tmp_path / "answers.txt")]) == 2
+    assert "mapping file not found" in capsys.readouterr().err
 
 
-def test_style_on_a_missing_corpus_raises(tmp_path):
-    with pytest.raises(FileNotFoundError):
-        main(["style", str(tmp_path / "nope")])
+def test_style_on_a_missing_corpus_fails(tmp_path, capsys):
+    assert main(["style", str(tmp_path / "nope")]) == 2
+    assert "no corpus.jsonl" in capsys.readouterr().err
 
 
 def test_lora_with_a_non_integer_iters_exits():
@@ -219,3 +219,67 @@ def test_subprocess_reports_a_usage_error(tmp_path):
     )
     assert proc.returncode == 2
     assert "usage:" in proc.stderr
+
+
+def test_build_on_a_missing_input_directory_fails(tmp_path, capsys):
+    assert main(["build", str(tmp_path / "nope"), "-o", str(tmp_path / "out")]) == 2
+    assert "input directory not found" in capsys.readouterr().err
+
+
+def test_build_with_invalid_acl_json_fails(corpus_tree, tmp_path, capsys):
+    bad = tmp_path / "acl.json"
+    bad.write_text("{not json")
+    rc = main(["build", str(corpus_tree), "-o", str(tmp_path / "out"), "--acl", str(bad)])
+    assert rc == 2
+    assert "could not read --acl" in capsys.readouterr().err
+
+
+def test_build_with_a_missing_names_file_fails(corpus_tree, tmp_path, capsys):
+    rc = main(["build", str(corpus_tree), "-o", str(tmp_path / "out"), "--names", str(tmp_path / "nope.txt")])
+    assert rc == 2
+    assert "--names file not found" in capsys.readouterr().err
+
+
+def test_search_with_an_empty_principal_fails(corpus_tree, tmp_path, capsys):
+    out = tmp_path / "out"
+    _build(corpus_tree, tmp_path, out)
+    capsys.readouterr()
+    assert main(["search", str(out), "holiday", "--as", "  "]) == 2
+    assert "--as principals must not be empty" in capsys.readouterr().err
+
+
+def test_eval_with_an_empty_acl_principal_fails(corpus_tree, tmp_path, capsys):
+    out = tmp_path / "out"
+    _build(corpus_tree, tmp_path, out)
+    capsys.readouterr()
+    assert main(["eval", str(out), "--acl", " "]) == 2
+    assert "--acl principals must not be empty" in capsys.readouterr().err
+
+
+def test_eval_with_a_gold_file_that_is_not_a_list_fails(corpus_tree, tmp_path, capsys):
+    out = tmp_path / "out"
+    _build(corpus_tree, tmp_path, out)
+    capsys.readouterr()
+    gold = tmp_path / "gold.json"
+    gold.write_text(json.dumps({"question": "x"}))
+    assert main(["eval", str(out), "--gold", str(gold)]) == 2
+    assert "must be a list of objects" in capsys.readouterr().err
+
+
+def test_eval_with_a_gold_item_missing_question_fails(corpus_tree, tmp_path, capsys):
+    out = tmp_path / "out"
+    _build(corpus_tree, tmp_path, out)
+    capsys.readouterr()
+    gold = tmp_path / "gold.json"
+    gold.write_text(json.dumps([{"expected": ["a"]}]))
+    assert main(["eval", str(out), "--gold", str(gold)]) == 2
+    assert "must be a list of objects" in capsys.readouterr().err
+
+
+def test_leak_with_a_mapping_that_is_not_an_object_fails(tmp_path, capsys):
+    mapping = tmp_path / "map.json"
+    mapping.write_text(json.dumps(["not", "an", "object"]))
+    answers = tmp_path / "answers.txt"
+    answers.write_text("hello\n")
+    assert main(["leak", str(mapping), str(answers)]) == 2
+    assert "mapping must be a JSON object" in capsys.readouterr().err
