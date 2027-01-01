@@ -39,7 +39,7 @@ Real run:
 ```bash
 corpuskit build /path/to/company -o out --acl acl.json --names names.txt
 corpuskit search out "what is the holiday policy" --as group:hr -k 5 --exclude-stale
-corpuskit eval out --gold gold.json --as group:all
+corpuskit eval out --gold gold.json --acl group:all
 corpuskit leak redaction-map.json answers.txt
 corpuskit style out -o style-data
 corpuskit lora --model mlx-community/Qwen2.5-7B-Instruct-4bit --data style-data
@@ -117,8 +117,9 @@ Gold set: `[{question, expected: [doc_id], principals, exclude_stale}]`.
  "status": "active|superseded", "text": "..."}
 ```
 
-`chunks.jsonl` is the same metadata plus `doc_id` and `text` (≤ 1500 chars,
-200-char overlap).
+`chunks.jsonl` carries `id` (`<doc_id>#<n>`), `doc_id`, `kind`, `source`,
+`date`, `thread_id`, `acl`, `status` and `text` (≤ 1500 chars, 200-char
+overlap). `subject`, `participants` and `sender` stay in `corpus.jsonl` only.
 
 ## Style LoRA
 
