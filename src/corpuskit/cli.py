@@ -94,7 +94,7 @@ def main(argv=None) -> int:
 
     e = sub.add_parser("eval", help="citation recall@k on a gold question set")
     e.add_argument("corpus")
-    e.add_argument("--gold", help="gold.json: [{question, expected[], principals[], must_not_include[]}]")
+    e.add_argument("--gold", help="gold.json: [{question, expected[], principals[], exclude_stale, must_not_include[]}]")
     e.add_argument("--acl", action="append", help="simulate these principals and check ACL leaks")
     e.add_argument("-k", type=int, default=5)
     e.set_defaults(func=cmd_eval)
