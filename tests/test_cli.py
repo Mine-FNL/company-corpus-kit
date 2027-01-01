@@ -165,7 +165,7 @@ def test_search_on_a_missing_corpus_fails(tmp_path, capsys):
     assert "no chunks.jsonl" in capsys.readouterr().err
 
 
-def test_eval_with_a_missing_gold_file_fails(tmp_path, capsys):
+def test_eval_on_a_missing_corpus_fails(tmp_path, capsys):
     assert main(["eval", str(tmp_path), "--gold", str(tmp_path / "nope.json")]) == 2
     assert "no chunks.jsonl" in capsys.readouterr().err
 
@@ -283,3 +283,38 @@ def test_leak_with_a_mapping_that_is_not_an_object_fails(tmp_path, capsys):
     answers.write_text("hello\n")
     assert main(["leak", str(mapping), str(answers)]) == 2
     assert "mapping must be a JSON object" in capsys.readouterr().err
+
+
+def test_eval_with_a_missing_gold_file_fails(corpus_tree, tmp_path, capsys):
+    out = tmp_path / "out"
+    _build(corpus_tree, tmp_path, out)
+    capsys.readouterr()
+    assert main(["eval", str(out), "--gold", str(tmp_path / "nope.json")]) == 2
+    assert "--gold file not found" in capsys.readouterr().err
+
+
+def test_eval_with_an_unparseable_gold_file_fails(corpus_tree, tmp_path, capsys):
+    out = tmp_path / "out"
+    _build(corpus_tree, tmp_path, out)
+    capsys.readouterr()
+    gold = tmp_path / "gold.json"
+    gold.write_text("{not json")
+    assert main(["eval", str(out), "--gold", str(gold)]) == 2
+    assert "could not parse --gold" in capsys.readouterr().err
+
+
+def test_leak_with_an_unparseable_mapping_fails(tmp_path, capsys):
+    mapping = tmp_path / "map.json"
+    mapping.write_text("{not json")
+    answers = tmp_path / "answers.txt"
+    answers.write_text("hello\n")
+    assert main(["leak", str(mapping), str(answers)]) == 2
+    assert "could not parse mapping" in capsys.readouterr().err
+
+
+def test_style_with_an_unparseable_corpus_fails(tmp_path, capsys):
+    corpus_dir = tmp_path / "out"
+    corpus_dir.mkdir()
+    (corpus_dir / "corpus.jsonl").write_text("{not json\n")
+    assert main(["style", str(corpus_dir), "-o", str(tmp_path / "style")]) == 2
+    assert "could not parse" in capsys.readouterr().err
