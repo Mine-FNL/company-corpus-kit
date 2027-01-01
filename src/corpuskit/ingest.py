@@ -65,11 +65,25 @@ def _date_iso(value: str) -> str:
         return ""
 
 
+def _header(msg: object, name: str) -> str:
+    """Header value as a plain string.
+
+    ``policy.default`` parses headers on access, and a malformed ``Date`` (or a
+    similarly unparseable header) raises there — one bad message must not abort
+    the whole build.
+    """
+    try:
+        value = msg.get(name)  # type: ignore[attr-defined]
+    except Exception:
+        return ""
+    return value or ""
+
+
 def message_to_record(msg: object) -> dict[str, object]:
     """Convert an email.message.Message into a flat dict."""
-    msg_id = (msg.get("Message-ID") or "").strip()
-    refs = (msg.get("References") or "").split()
-    in_reply_to = (msg.get("In-Reply-To") or "").strip()
+    msg_id = _header(msg, "Message-ID").strip()
+    refs = _header(msg, "References").split()
+    in_reply_to = _header(msg, "In-Reply-To").strip()
     if in_reply_to:
         refs.append(in_reply_to)
     body = ""
@@ -89,11 +103,11 @@ def message_to_record(msg: object) -> dict[str, object]:
         "kind": "email",
         "message_id": msg_id,
         "references": [r.strip() for r in refs if r.strip()],
-        "from": _addr_pairs(msg.get("From") or "")[:1],
-        "to": _addr_pairs(msg.get("To") or ""),
-        "cc": _addr_pairs(msg.get("Cc") or ""),
-        "subject": (msg.get("Subject") or "").strip(),
-        "date": _date_iso(msg.get("Date") or ""),
+        "from": _addr_pairs(_header(msg, "From"))[:1],
+        "to": _addr_pairs(_header(msg, "To")),
+        "cc": _addr_pairs(_header(msg, "Cc")),
+        "subject": _header(msg, "Subject").strip(),
+        "date": _date_iso(_header(msg, "Date")),
         "body": trim_quotes(body),
     }
 

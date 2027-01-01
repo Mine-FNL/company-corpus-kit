@@ -268,3 +268,29 @@ def test_thread_assign_groups_referenced_messages():
     assert threads["<a@corp>"] == threads["<b@corp>"]
     assert threads["<c@corp>"] != threads["<a@corp>"]
     assert "" not in threads
+
+
+def test_unparseable_date_header_does_not_abort_the_build(tmp_path):
+    root = tmp_path / "company"
+    (root / "mail").mkdir(parents=True)
+    (root / "mail" / "bad-date.eml").write_bytes(
+        b"Message-ID: <bad@corp>\r\nFrom: a@x.com\r\nTo: b@y.com\r\nSubject: hi\r\n"
+        b"Date: not a date\r\nContent-Type: text/plain\r\n\r\nbody text\r\n"
+    )
+    recs = collect(root)
+    assert len(recs) == 1
+    assert recs[0]["date"] == ""
+    assert recs[0]["subject"] == "hi"
+    assert recs[0]["body"].strip() == "body text"
+
+
+def test_unparseable_header_does_not_abort_the_build(tmp_path):
+    root = tmp_path / "company"
+    (root / "mail").mkdir(parents=True)
+    (root / "mail" / "bad-from.eml").write_bytes(
+        b"Message-ID: <bad2@corp>\r\nFrom: \r\nTo: b@y.com\r\nSubject: hi\r\n"
+        b"Date: Mon, 05 Jan 2026 09:00:00 +0000\r\nContent-Type: text/plain\r\n\r\nbody\r\n"
+    )
+    recs = collect(root)
+    assert len(recs) == 1
+    assert recs[0]["from"] == []
