@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from corpuskit import pipeline
 from corpuskit.eval import acl_leak_check, citation_score, leakage_check
 from corpuskit.index import Index
@@ -123,3 +125,42 @@ def test_duplicate_message_ids_get_distinct_doc_ids(tmp_path):
     assert report["emails"] == 3
     assert len({c["id"] for c in corpus}) == 3
     assert len({c["id"] for c in chunks}) == len(chunks)
+
+
+def test_load_acl_normalises_bare_strings(tmp_path):
+    p = tmp_path / "acl.json"
+    p.write_text(
+        json.dumps(
+            {
+                "default": "group:all",
+                "rules": [{"glob": "docs/**", "acl": "group:hr"}],
+                "stale": "docs/old.md",
+            }
+        )
+    )
+    cfg = pipeline.load_acl(p)
+    assert cfg["default"] == ["group:all"]
+    assert cfg["stale"] == ["docs/old.md"]
+    assert cfg["rules"][0]["acl"] == ["group:hr"]
+    assert pipeline.acl_for("docs/a.md", cfg) == ["group:hr"]
+
+
+def test_load_acl_rejects_rules_that_are_not_a_list(tmp_path):
+    p = tmp_path / "acl.json"
+    p.write_text(json.dumps({"rules": "nope"}))
+    with pytest.raises(ValueError):
+        pipeline.load_acl(p)
+
+
+def test_load_acl_rejects_a_non_object(tmp_path):
+    p = tmp_path / "acl.json"
+    p.write_text(json.dumps(["nope"]))
+    with pytest.raises(ValueError):
+        pipeline.load_acl(p)
+
+
+def test_load_acl_rejects_a_non_string_acl(tmp_path):
+    p = tmp_path / "acl.json"
+    p.write_text(json.dumps({"rules": [{"glob": "docs/**", "acl": [1, 2]}]}))
+    with pytest.raises(ValueError):
+        pipeline.load_acl(p)

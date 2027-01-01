@@ -16,13 +16,38 @@ DEFAULT_CHUNK = 1500
 DEFAULT_OVERLAP = 200
 
 
+def _as_str_list(value: object, where: str) -> list[str]:
+    """Accept a bare string or a list of strings; anything else is a config error."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list) and all(isinstance(v, str) for v in value):
+        return list(value)
+    raise ValueError(f"acl.json: {where} must be a string or a list of strings")
+
+
 def load_acl(path: Path | None) -> dict[str, object]:
     if not path:
         return {"default": DEFAULT_ACL, "rules": [], "stale": []}
     cfg = json.loads(Path(path).read_text())
+    if not isinstance(cfg, dict):
+        raise ValueError("acl.json must be a JSON object")
     cfg.setdefault("default", DEFAULT_ACL)
     cfg.setdefault("rules", [])
     cfg.setdefault("stale", [])
+    cfg["default"] = _as_str_list(cfg["default"], "default")
+    cfg["stale"] = _as_str_list(cfg["stale"], "stale")
+    rules = cfg["rules"]
+    if not isinstance(rules, list):
+        raise ValueError("acl.json: 'rules' must be a list")
+    normalised: list[dict[str, object]] = []
+    for i, rule in enumerate(rules):
+        if not isinstance(rule, dict):
+            raise ValueError(f"acl.json: rules[{i}] must be an object")
+        glob = rule.get("glob", "")
+        if not isinstance(glob, str):
+            raise ValueError(f"acl.json: rules[{i}].glob must be a string")
+        normalised.append({"glob": glob, "acl": _as_str_list(rule.get("acl", cfg["default"]), f"rules[{i}].acl")})
+    cfg["rules"] = normalised
     return cfg
 
 
