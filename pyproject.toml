@@ -13,7 +13,7 @@ dependencies = []
 
 [project.optional-dependencies]
 pdf = ["pypdf"]
-dev = ["pytest"]
+dev = ["pytest", "pytest-cov"]
 train = ["mlx-lm"]
 
 [project.scripts]
@@ -24,3 +24,6 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["corpuskit"]
