@@ -65,10 +65,17 @@ def test_citation_gold_set(corpus_tree, tmp_path):
     out, _ = _build(corpus_tree, tmp_path)
     idx = Index.load(out / "chunks.jsonl")
     gold = [
-        {"question": "how many holiday days does the policy allow", "expected": ["docs/hr/handbook.md"],
-         "principals": ["group:hr"], "exclude_stale": True},
-        {"question": "when does the staging cluster restart", "expected": ["docs/eng/deploy.md"],
-         "principals": ["group:all"]},
+        {
+            "question": "how many holiday days does the policy allow",
+            "expected": ["docs/hr/handbook.md"],
+            "principals": ["group:hr"],
+            "exclude_stale": True,
+        },
+        {
+            "question": "when does the staging cluster restart",
+            "expected": ["docs/eng/deploy.md"],
+            "principals": ["group:all"],
+        },
     ]
     # expected ids are doc ids, not sources, so look them up
     docs = {d["source"]: d["id"] for d in _load(out / "corpus.jsonl")}
@@ -93,7 +100,7 @@ def test_style_pairs_from_thread(corpus_tree, tmp_path):
 
 
 def test_chunking_splits_long_text():
-    text = "\n\n".join("paragraph %d " % i + "x" * 400 for i in range(10))
+    text = "\n\n".join(f"paragraph {i} " + "x" * 400 for i in range(10))
     chunks = pipeline.chunk_text(text, max_chars=1000, overlap=100)
     assert len(chunks) > 1
     assert all(len(c) <= 1200 for c in chunks)

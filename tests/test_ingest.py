@@ -18,10 +18,16 @@ from corpuskit.ingest import (
 )
 
 
-def _mail_bytes(msg_id="<x@corp>", sender="Alice <alice@corp.example>",
-                to="Bob <bob@corp.example>", subject="Hello",
-                date="Mon, 05 Jan 2026 09:00:00 +0000", body="hi",
-                refs=None, html=False):
+def _mail_bytes(
+    msg_id="<x@corp>",
+    sender="Alice <alice@corp.example>",
+    to="Bob <bob@corp.example>",
+    subject="Hello",
+    date="Mon, 05 Jan 2026 09:00:00 +0000",
+    body="hi",
+    refs=None,
+    html=False,
+):
     m = EmailMessage()
     m["Message-ID"] = msg_id
     m["From"] = sender
@@ -45,6 +51,7 @@ def _maildir(root):
 
 
 # --- quote / signature trimming -------------------------------------------
+
 
 def test_trim_quotes_empty():
     assert trim_quotes("") == ""
@@ -81,6 +88,7 @@ def test_trim_quotes_normalises_crlf_and_blank_runs():
 
 # --- small helpers --------------------------------------------------------
 
+
 def test_norm_subject_strips_prefixes_and_lowercases():
     assert _norm_subject("Re: Fwd: RE: Hello There") == "hello there"
     assert _norm_subject("") == ""
@@ -104,6 +112,7 @@ def test_doc_id_is_stable_and_text_sensitive():
 
 
 # --- message -> record ----------------------------------------------------
+
 
 def test_message_to_record_strips_html_body():
     msg = BytesParser(policy=policy.default).parsebytes(_mail_bytes(html=True))
@@ -153,6 +162,7 @@ def test_parse_bytes_returns_none_on_a_parser_error(monkeypatch):
 
 
 # --- containers -----------------------------------------------------------
+
 
 def test_maildir_records_read_cur_and_new(tmp_path):
     md = _maildir(tmp_path / "maildir")
@@ -209,6 +219,7 @@ def test_mbox_records_on_a_missing_file_returns_empty(tmp_path):
 
 # --- collect --------------------------------------------------------------
 
+
 def test_collect_reads_maildir_loose_eml_and_documents(tmp_path):
     root = tmp_path / "company"
     md = _maildir(root / "mail" / "maildir")
@@ -244,6 +255,7 @@ def test_collect_reads_mbox_by_suffix_and_by_name(tmp_path):
 
 
 # --- threading ------------------------------------------------------------
+
 
 def test_thread_assign_groups_referenced_messages():
     recs = [

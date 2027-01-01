@@ -27,3 +27,11 @@ testpaths = ["tests"]
 
 [tool.coverage.run]
 source = ["corpuskit"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py39"
+extend-exclude = ["docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]

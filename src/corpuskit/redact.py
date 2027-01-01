@@ -12,7 +12,6 @@ import json
 import os
 import re
 from pathlib import Path
-from typing import Dict, List, Optional
 
 TOKEN = r"<<%s_%d>>"
 
@@ -44,9 +43,9 @@ def _luhn_ok(digits: str) -> bool:
 class Redactor:
     """Replace PII with tokens, remembering the original values in a mapping."""
 
-    def __init__(self, names: Optional[List[str]] = None):
-        self.mapping: Dict[str, str] = {}
-        self._reverse: Dict[str, str] = {}
+    def __init__(self, names: list[str] | None = None):
+        self.mapping: dict[str, str] = {}
+        self._reverse: dict[str, str] = {}
         self._names = [n for n in (names or []) if n.strip()]
         self._name_re = (
             re.compile("|".join(re.escape(n) for n in sorted(set(self._names), key=len, reverse=True)))
@@ -57,7 +56,7 @@ class Redactor:
     def _token(self, kind: str, value: str) -> str:
         if value in self._reverse:
             return self._reverse[value]
-        n = sum(1 for t in self.mapping if t.startswith("<<%s_" % kind)) + 1
+        n = sum(1 for t in self.mapping if t.startswith(f"<<{kind}_")) + 1
         tok = TOKEN % (kind, n)
         self.mapping[tok] = value
         self._reverse[value] = tok
@@ -87,7 +86,7 @@ class Redactor:
                 text = text.replace(m.group(0), self._token("PERSON", m.group(0)))
         return text
 
-    def redact_record(self, rec: Dict[str, object]) -> Dict[str, object]:
+    def redact_record(self, rec: dict[str, object]) -> dict[str, object]:
         out = dict(rec)
         for key in ("text", "subject", "body"):
             if isinstance(out.get(key), str):

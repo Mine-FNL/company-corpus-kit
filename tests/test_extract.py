@@ -30,8 +30,7 @@ def _write_xlsx(path: Path, shared: bool = True) -> Path:
         if shared:
             z.writestr(
                 "xl/sharedStrings.xml",
-                '<?xml version="1.0"?>'
-                f'<sst xmlns="{_S}"><si><t>Alice</t></si><si><t>185000</t></si></sst>',
+                f'<?xml version="1.0"?><sst xmlns="{_S}"><si><t>Alice</t></si><si><t>185000</t></si></sst>',
             )
         z.writestr(
             "xl/worksheets/sheet1.xml",
@@ -64,8 +63,7 @@ def _write_pdf(path: Path, text: str = "Hello PDF") -> Path:
     out += b"0000000000 65535 f \n"
     for off in offsets:
         out += b"%010d 00000 n \n" % off
-    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
-        len(objs) + 1, xref_at)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref_at)
     path.write_bytes(bytes(out))
     return path
 

@@ -10,18 +10,18 @@ import json
 import math
 import re
 from collections import Counter
+from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence
 
 _WORD = re.compile(r"[a-z0-9]+")
 
 
-def tokenize(text: str) -> List[str]:
+def tokenize(text: str) -> list[str]:
     return _WORD.findall((text or "").lower())
 
 
 class Index:
-    def __init__(self, chunks: Sequence[Dict[str, object]]):
+    def __init__(self, chunks: Sequence[dict[str, object]]):
         self.chunks = list(chunks)
         self._tf = [Counter(tokenize(c.get("text", ""))) for c in self.chunks]
         self._len = [sum(t.values()) for t in self._tf]
@@ -34,19 +34,20 @@ class Index:
         self._idf = {w: math.log(1 + (n - f + 0.5) / (f + 0.5)) for w, f in df.items()}
 
     @classmethod
-    def load(cls, path: Path) -> "Index":
+    def load(cls, path: Path) -> Index:
         chunks = [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
         return cls(chunks)
 
-    def _allowed(self, chunk: Dict[str, object], principals: Optional[Iterable[str]]) -> bool:
+    def _allowed(self, chunk: dict[str, object], principals: Iterable[str] | None) -> bool:
         acl = chunk.get("acl") or ["*"]
         if principals is None:
             return True
         p = set(principals)
         return "*" in acl or bool(p & set(acl))
 
-    def search(self, query: str, principals: Optional[Iterable[str]] = None, top_k: int = 5,
-               exclude_stale: bool = False) -> List[Dict[str, object]]:
+    def search(
+        self, query: str, principals: Iterable[str] | None = None, top_k: int = 5, exclude_stale: bool = False
+    ) -> list[dict[str, object]]:
         q = tokenize(query)
         scored = []
         k1, b = 1.5, 0.75
@@ -61,7 +62,9 @@ class Index:
                 f = tf.get(w, 0)
                 if not f:
                     continue
-                score += self._idf.get(w, 0.0) * (f * (k1 + 1)) / (f + k1 * (1 - b + b * self._len[i] / (self.avg or 1)))
+                score += (
+                    self._idf.get(w, 0.0) * (f * (k1 + 1)) / (f + k1 * (1 - b + b * self._len[i] / (self.avg or 1)))
+                )
             if score > 0:
                 scored.append((score, chunk))
         scored.sort(key=lambda s: -s[0])

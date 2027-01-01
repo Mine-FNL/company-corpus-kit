@@ -5,8 +5,8 @@ from __future__ import annotations
 import fnmatch
 import json
 import re
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence
 
 from .ingest import collect, doc_id, thread_assign
 from .redact import Redactor
@@ -16,7 +16,7 @@ DEFAULT_CHUNK = 1500
 DEFAULT_OVERLAP = 200
 
 
-def load_acl(path: Optional[Path]) -> Dict[str, object]:
+def load_acl(path: Path | None) -> dict[str, object]:
     if not path:
         return {"default": DEFAULT_ACL, "rules": [], "stale": []}
     cfg = json.loads(Path(path).read_text())
@@ -26,7 +26,7 @@ def load_acl(path: Optional[Path]) -> Dict[str, object]:
     return cfg
 
 
-def acl_for(source: str, cfg: Dict[str, object]) -> List[str]:
+def acl_for(source: str, cfg: dict[str, object]) -> list[str]:
     for rule in cfg.get("rules", []):  # type: ignore[union-attr]
         glob = rule.get("glob", "")
         if fnmatch.fnmatch(source, glob) or fnmatch.fnmatch(Path(source).name, glob):
@@ -34,19 +34,18 @@ def acl_for(source: str, cfg: Dict[str, object]) -> List[str]:
     return list(cfg.get("default", DEFAULT_ACL))  # type: ignore[arg-type]
 
 
-def is_stale(source: str, cfg: Dict[str, object]) -> bool:
-    return any(fnmatch.fnmatch(source, g) or fnmatch.fnmatch(Path(source).name, g)
-               for g in cfg.get("stale", []))  # type: ignore[union-attr]
+def is_stale(source: str, cfg: dict[str, object]) -> bool:
+    return any(fnmatch.fnmatch(source, g) or fnmatch.fnmatch(Path(source).name, g) for g in cfg.get("stale", []))  # type: ignore[union-attr]
 
 
-def chunk_text(text: str, max_chars: int = DEFAULT_CHUNK, overlap: int = DEFAULT_OVERLAP) -> List[str]:
+def chunk_text(text: str, max_chars: int = DEFAULT_CHUNK, overlap: int = DEFAULT_OVERLAP) -> list[str]:
     """Split on blank lines, pack paragraphs up to max_chars, keep a tail overlap."""
     text = re.sub(r"\n{3,}", "\n\n", text.strip())
     if not text:
         return []
     paras = [p.strip() for p in text.split("\n\n") if p.strip()]
-    chunks: List[str] = []
-    cur: List[str] = []
+    chunks: list[str] = []
+    cur: list[str] = []
     size = 0
     for p in paras:
         while len(p) > max_chars:  # hard-split a giant paragraph
@@ -54,7 +53,7 @@ def chunk_text(text: str, max_chars: int = DEFAULT_CHUNK, overlap: int = DEFAULT
                 chunks.append("\n\n".join(cur))
                 cur, size = [], 0
             chunks.append(p[:max_chars])
-            p = p[max_chars - overlap:]
+            p = p[max_chars - overlap :]
         if size + len(p) + 2 > max_chars and cur:
             chunks.append("\n\n".join(cur))
             tail = cur[-1][-overlap:] if overlap and cur else ""
@@ -68,10 +67,16 @@ def chunk_text(text: str, max_chars: int = DEFAULT_CHUNK, overlap: int = DEFAULT
     return chunks
 
 
-def build(root: Path, out: Path, acl_cfg: Optional[Dict[str, object]] = None,
-          redact: bool = True, names: Optional[Sequence[str]] = None,
-          max_chars: int = DEFAULT_CHUNK, overlap: int = DEFAULT_OVERLAP,
-          mapping_path: Optional[Path] = None) -> Dict[str, object]:
+def build(
+    root: Path,
+    out: Path,
+    acl_cfg: dict[str, object] | None = None,
+    redact: bool = True,
+    names: Sequence[str] | None = None,
+    max_chars: int = DEFAULT_CHUNK,
+    overlap: int = DEFAULT_OVERLAP,
+    mapping_path: Path | None = None,
+) -> dict[str, object]:
     root, out = Path(root), Path(out)
     out.mkdir(parents=True, exist_ok=True)
     cfg = acl_cfg or {"default": DEFAULT_ACL, "rules": [], "stale": []}
@@ -79,8 +84,8 @@ def build(root: Path, out: Path, acl_cfg: Optional[Dict[str, object]] = None,
     threads = thread_assign(records)
     redactor = Redactor(names) if redact else None
 
-    corpus: List[Dict[str, object]] = []
-    chunks: List[Dict[str, object]] = []
+    corpus: list[dict[str, object]] = []
+    chunks: list[dict[str, object]] = []
     for rec in records:
         if rec.get("kind") == "email":
             text = "\n".join(x for x in [rec.get("subject") or "", rec.get("body") or ""] if x)
@@ -118,17 +123,19 @@ def build(root: Path, out: Path, acl_cfg: Optional[Dict[str, object]] = None,
             doc = redactor.redact_record(doc)
         corpus.append(doc)
         for i, ct in enumerate(chunk_text(str(doc["text"]), max_chars, overlap)):
-            chunks.append({
-                "id": "%s#%d" % (doc["id"], i),
-                "doc_id": doc["id"],
-                "kind": doc["kind"],
-                "source": doc["source"],
-                "date": doc["date"],
-                "thread_id": doc["thread_id"],
-                "acl": doc["acl"],
-                "status": doc["status"],
-                "text": ct,
-            })
+            chunks.append(
+                {
+                    "id": f"{doc['id']}#{i}",
+                    "doc_id": doc["id"],
+                    "kind": doc["kind"],
+                    "source": doc["source"],
+                    "date": doc["date"],
+                    "thread_id": doc["thread_id"],
+                    "acl": doc["acl"],
+                    "status": doc["status"],
+                    "text": ct,
+                }
+            )
 
     with (out / "corpus.jsonl").open("w") as f:
         for doc in corpus:

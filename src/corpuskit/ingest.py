@@ -5,11 +5,11 @@ from __future__ import annotations
 import hashlib
 import mailbox
 import re
+from collections.abc import Iterable
 from email import policy
 from email.parser import BytesParser
 from email.utils import getaddresses, parsedate_to_datetime
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional
 
 from .extract import extract_text
 
@@ -54,7 +54,7 @@ def _norm_subject(subject: str) -> str:
     return s.strip().lower()
 
 
-def _addr_pairs(value: str) -> List[str]:
+def _addr_pairs(value: str) -> list[str]:
     return [addr.lower() for _, addr in getaddresses([value or ""]) if addr]
 
 
@@ -65,7 +65,7 @@ def _date_iso(value: str) -> str:
         return ""
 
 
-def message_to_record(msg: "object") -> Dict[str, object]:
+def message_to_record(msg: object) -> dict[str, object]:
     """Convert an email.message.Message into a flat dict."""
     msg_id = (msg.get("Message-ID") or "").strip()
     refs = (msg.get("References") or "").split()
@@ -98,7 +98,7 @@ def message_to_record(msg: "object") -> Dict[str, object]:
     }
 
 
-def _parse_bytes(data: bytes) -> Optional[Dict[str, object]]:
+def _parse_bytes(data: bytes) -> dict[str, object] | None:
     try:
         msg = BytesParser(policy=policy.default).parsebytes(data)
     except Exception:
@@ -106,7 +106,7 @@ def _parse_bytes(data: bytes) -> Optional[Dict[str, object]]:
     return message_to_record(msg)
 
 
-def _maildir_records(root: Path) -> Iterable[Dict[str, object]]:
+def _maildir_records(root: Path) -> Iterable[dict[str, object]]:
     try:
         box = mailbox.Maildir(str(root), factory=None, create=False)
     except Exception:
@@ -123,7 +123,7 @@ def _maildir_records(root: Path) -> Iterable[Dict[str, object]]:
     return out
 
 
-def _mbox_records(path: Path) -> Iterable[Dict[str, object]]:
+def _mbox_records(path: Path) -> Iterable[dict[str, object]]:
     out = []
     try:
         box = mailbox.mbox(str(path), create=False)
@@ -133,21 +133,21 @@ def _mbox_records(path: Path) -> Iterable[Dict[str, object]]:
             except Exception:
                 rec = None
             if rec:
-                rec["source"] = "%s#%d" % (path.name, i)
+                rec["source"] = f"{path.name}#{i}"
                 out.append(rec)
     except Exception:
         pass
     return out
 
 
-def collect(root: Path) -> List[Dict[str, object]]:
+def collect(root: Path) -> list[dict[str, object]]:
     """Walk `root`; return records for emails and documents.
 
     Maildir/mbox containers are read through the mailbox module; loose .eml
     files and documents are read from the filesystem.
     """
     root = Path(root)
-    records: List[Dict[str, object]] = []
+    records: list[dict[str, object]] = []
     maildirs = [p for p in root.rglob("*") if p.is_dir() and (p / "cur").is_dir() and (p / "new").is_dir()]
 
     def inside_maildir(p: Path) -> bool:
@@ -179,9 +179,9 @@ def collect(root: Path) -> List[Dict[str, object]]:
     return records
 
 
-def thread_assign(records: List[Dict[str, object]]) -> Dict[str, str]:
+def thread_assign(records: list[dict[str, object]]) -> dict[str, str]:
     """Union-find over Message-ID / In-Reply-To / References; returns id -> thread id."""
-    parent: Dict[str, str] = {}
+    parent: dict[str, str] = {}
 
     def find(x: str) -> str:
         parent.setdefault(x, x)
@@ -203,7 +203,7 @@ def thread_assign(records: List[Dict[str, object]]) -> Dict[str, str]:
         for ref in rec.get("references") or []:
             union(ref, mid)
 
-    threads: Dict[str, str] = {}
+    threads: dict[str, str] = {}
     for mid in list(parent):
         threads[mid] = find(mid)
     return threads

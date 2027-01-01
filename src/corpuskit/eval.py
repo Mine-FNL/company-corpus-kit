@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence
 
 from .index import Index
 
 
-def leakage_check(answers: Sequence[str], mapping: Dict[str, str]) -> List[Dict[str, str]]:
+def leakage_check(answers: Sequence[str], mapping: dict[str, str]) -> list[dict[str, str]]:
     """Return any original (pre-redaction) value that reappears in an answer."""
     hits = []
     for i, ans in enumerate(answers):
@@ -20,15 +20,16 @@ def leakage_check(answers: Sequence[str], mapping: Dict[str, str]) -> List[Dict[
     return hits
 
 
-def citation_score(index: Index, gold: Sequence[Dict[str, object]], top_k: int = 5) -> Dict[str, object]:
+def citation_score(index: Index, gold: Sequence[dict[str, object]], top_k: int = 5) -> dict[str, object]:
     """Recall@k and MRR of the expected document ids for a question set."""
     rows = []
     hits, rr = 0, 0.0
     for item in gold:
         q = str(item["question"])
         principals = item.get("principals")
-        results = index.search(q, principals=principals, top_k=top_k,
-                               exclude_stale=bool(item.get("exclude_stale", False)))
+        results = index.search(
+            q, principals=principals, top_k=top_k, exclude_stale=bool(item.get("exclude_stale", False))
+        )
         got = [r.get("doc_id") for r in results]
         expected = set(item.get("expected") or [])
         rank = next((i + 1 for i, d in enumerate(got) if d in expected), 0)
@@ -36,13 +37,20 @@ def citation_score(index: Index, gold: Sequence[Dict[str, object]], top_k: int =
             hits += 1
             rr += 1.0 / rank
         forbidden = set(item.get("must_not_include") or [])
-        rows.append({"question": q, "expected": sorted(expected), "got": got, "rank": rank,
-                     "leaked_forbidden": sorted(set(got) & forbidden)})
+        rows.append(
+            {
+                "question": q,
+                "expected": sorted(expected),
+                "got": got,
+                "rank": rank,
+                "leaked_forbidden": sorted(set(got) & forbidden),
+            }
+        )
     n = max(len(gold), 1)
     return {"n": len(gold), "recall": round(hits / n, 4), "mrr": round(rr / n, 4), "rows": rows}
 
 
-def acl_leak_check(index: Index, principals: Sequence[str], top_k: int = 20) -> List[Dict[str, object]]:
+def acl_leak_check(index: Index, principals: Sequence[str], top_k: int = 20) -> list[dict[str, object]]:
     """Search everything as `principals` and report any chunk they may not see."""
     bad = []
     for q in ("invoice", "contract", "salary", "password", "policy", "meeting", "the"):
@@ -53,14 +61,13 @@ def acl_leak_check(index: Index, principals: Sequence[str], top_k: int = 20) -> 
     return bad
 
 
-def stale_check(index: Index, gold: Sequence[Dict[str, object]], top_k: int = 5) -> Dict[str, object]:
+def stale_check(index: Index, gold: Sequence[dict[str, object]], top_k: int = 5) -> dict[str, object]:
     """Run questions whose expected answer is a current doc, with stale docs excluded."""
     scored = citation_score(index, gold, top_k)
     return scored
 
 
-def run_gold(path: Path, index: Index, principals: Optional[Sequence[str]] = None,
-             top_k: int = 5) -> Dict[str, object]:
+def run_gold(path: Path, index: Index, principals: Sequence[str] | None = None, top_k: int = 5) -> dict[str, object]:
     gold = json.loads(Path(path).read_text())
     if principals:
         gold = [dict(g, principals=g.get("principals", principals)) for g in gold]

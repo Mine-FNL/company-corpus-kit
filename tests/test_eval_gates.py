@@ -14,10 +14,13 @@ def _index(tmp_path, chunks):
 
 
 def test_search_without_principals_returns_every_chunk(tmp_path):
-    idx = _index(tmp_path, [
-        {"id": "a", "doc_id": "a", "text": "holiday policy", "acl": ["group:hr"], "status": "active"},
-        {"id": "b", "doc_id": "b", "text": "holiday policy", "acl": ["*"], "status": "active"},
-    ])
+    idx = _index(
+        tmp_path,
+        [
+            {"id": "a", "doc_id": "a", "text": "holiday policy", "acl": ["group:hr"], "status": "active"},
+            {"id": "b", "doc_id": "b", "text": "holiday policy", "acl": ["*"], "status": "active"},
+        ],
+    )
     hits = idx.search("holiday policy", principals=None, top_k=10)
     assert {h["id"] for h in hits} == {"a", "b"}
 
@@ -33,12 +36,13 @@ def test_acl_leak_check_flags_a_chunk_the_principal_may_not_see():
 
 
 def test_stale_check_scores_with_stale_documents_excluded(tmp_path):
-    idx = _index(tmp_path, [
-        {"id": "old", "doc_id": "old", "text": "holiday policy 20 days",
-         "acl": ["*"], "status": "superseded"},
-        {"id": "new", "doc_id": "new", "text": "holiday policy 25 days",
-         "acl": ["*"], "status": "active"},
-    ])
+    idx = _index(
+        tmp_path,
+        [
+            {"id": "old", "doc_id": "old", "text": "holiday policy 20 days", "acl": ["*"], "status": "superseded"},
+            {"id": "new", "doc_id": "new", "text": "holiday policy 25 days", "acl": ["*"], "status": "active"},
+        ],
+    )
     gold = [{"question": "holiday policy", "expected": ["new"], "exclude_stale": True}]
     out = stale_check(idx, gold, top_k=5)
     assert out["recall"] == 1.0
@@ -46,9 +50,12 @@ def test_stale_check_scores_with_stale_documents_excluded(tmp_path):
 
 
 def test_run_gold_applies_default_principals(tmp_path):
-    idx = _index(tmp_path, [
-        {"id": "a", "doc_id": "a", "text": "holiday policy", "acl": ["group:hr"], "status": "active"},
-    ])
+    idx = _index(
+        tmp_path,
+        [
+            {"id": "a", "doc_id": "a", "text": "holiday policy", "acl": ["group:hr"], "status": "active"},
+        ],
+    )
     gold_path = tmp_path / "gold.json"
     gold_path.write_text(json.dumps([{"question": "holiday policy", "expected": ["a"]}]))
     out = run_gold(gold_path, idx, principals=["group:hr"], top_k=5)

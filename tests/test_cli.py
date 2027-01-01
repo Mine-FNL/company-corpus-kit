@@ -11,19 +11,43 @@ from corpuskit.cli import main
 
 
 def _build(tree, tmp_path, out, extra=()):
-    return main(["build", str(tree), "-o", str(out), "--acl", str(tree / "acl.json"),
-                 "--mapping", str(tmp_path / "map.json"), *extra])
+    return main(
+        [
+            "build",
+            str(tree),
+            "-o",
+            str(out),
+            "--acl",
+            str(tree / "acl.json"),
+            "--mapping",
+            str(tmp_path / "map.json"),
+            *extra,
+        ]
+    )
 
 
 # --- success paths --------------------------------------------------------
+
 
 def test_build_writes_corpus_report_and_mapping(corpus_tree, tmp_path, capsys):
     out = tmp_path / "out"
     names = tmp_path / "names.txt"
     names.write_text("Alice Smith\nBob Jones\n")
 
-    rc = main(["build", str(corpus_tree), "-o", str(out), "--acl", str(corpus_tree / "acl.json"),
-               "--names", str(names), "--mapping", str(tmp_path / "map.json")])
+    rc = main(
+        [
+            "build",
+            str(corpus_tree),
+            "-o",
+            str(out),
+            "--acl",
+            str(corpus_tree / "acl.json"),
+            "--names",
+            str(names),
+            "--mapping",
+            str(tmp_path / "map.json"),
+        ]
+    )
     assert rc == 0
     report = json.loads(capsys.readouterr().out)
     assert report["emails"] == 2
@@ -36,8 +60,7 @@ def test_build_writes_corpus_report_and_mapping(corpus_tree, tmp_path, capsys):
 
 def test_build_without_redaction_and_with_custom_chunking(corpus_tree, tmp_path, capsys):
     out = tmp_path / "out2"
-    rc = main(["build", str(corpus_tree), "-o", str(out), "--no-redact",
-               "--chunk", "200", "--overlap", "20"])
+    rc = main(["build", str(corpus_tree), "-o", str(out), "--no-redact", "--chunk", "200", "--overlap", "20"])
     assert rc == 0
     report = json.loads(capsys.readouterr().out)
     assert report["redactions"] == 0
@@ -50,8 +73,7 @@ def test_search_prints_scored_hits_and_honours_stale_exclusion(corpus_tree, tmp_
     _build(corpus_tree, tmp_path, out)
     capsys.readouterr()
 
-    rc = main(["search", str(out), "holiday policy", "--as", "group:hr", "-k", "5",
-               "--exclude-stale"])
+    rc = main(["search", str(out), "holiday policy", "--as", "group:hr", "-k", "5", "--exclude-stale"])
     assert rc == 0
     printed = capsys.readouterr().out
     assert "holiday policy" in printed
@@ -70,12 +92,18 @@ def test_eval_prints_citation_scores_and_acl_leaks(corpus_tree, tmp_path, capsys
             rec = json.loads(line)
             docs[rec["source"]] = rec["id"]
     gold = tmp_path / "gold.json"
-    gold.write_text(json.dumps([{
-        "question": "how many holiday days does the policy allow",
-        "expected": [docs["docs/hr/handbook.md"]],
-        "principals": ["group:hr"],
-        "exclude_stale": True,
-    }]))
+    gold.write_text(
+        json.dumps(
+            [
+                {
+                    "question": "how many holiday days does the policy allow",
+                    "expected": [docs["docs/hr/handbook.md"]],
+                    "principals": ["group:hr"],
+                    "exclude_stale": True,
+                }
+            ]
+        )
+    )
 
     rc = main(["eval", str(out), "--gold", str(gold), "--acl", "group:all", "-k", "5"])
     assert rc == 0
@@ -125,6 +153,7 @@ def test_lora_command_prints_the_training_command(capsys):
 
 # --- error paths ----------------------------------------------------------
 
+
 def test_build_without_input_exits_with_usage_error():
     with pytest.raises(SystemExit) as exc:
         main(["build"])
@@ -159,6 +188,7 @@ def test_lora_with_a_non_integer_iters_exits():
 
 # --- entry points ---------------------------------------------------------
 
+
 def test_module_entrypoint_runs(monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["corpuskit", "lora", "--iters", "7"])
     with pytest.raises(SystemExit) as exc:
@@ -176,14 +206,16 @@ def test_cli_main_guard_runs(monkeypatch, capsys):
 
 
 def test_subprocess_module_invocation(tmp_path):
-    proc = subprocess.run([sys.executable, "-m", "corpuskit", "lora", "--iters", "3"],
-                          capture_output=True, text=True, cwd=str(tmp_path))
+    proc = subprocess.run(
+        [sys.executable, "-m", "corpuskit", "lora", "--iters", "3"], capture_output=True, text=True, cwd=str(tmp_path)
+    )
     assert proc.returncode == 0
     assert "mlx_lm lora" in proc.stdout
 
 
 def test_subprocess_reports_a_usage_error(tmp_path):
-    proc = subprocess.run([sys.executable, "-m", "corpuskit", "build"],
-                          capture_output=True, text=True, cwd=str(tmp_path))
+    proc = subprocess.run(
+        [sys.executable, "-m", "corpuskit", "build"], capture_output=True, text=True, cwd=str(tmp_path)
+    )
     assert proc.returncode == 2
     assert "usage:" in proc.stderr

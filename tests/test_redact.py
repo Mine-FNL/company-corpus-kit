@@ -19,8 +19,7 @@ def test_luhn_check_accepts_valid_and_rejects_invalid():
 
 def test_email_phone_iban_and_ipv4_are_redacted():
     r = Redactor()
-    out = r.redact("mail carol@acme.example call +15125550143 "
-                   "iban DE89370400440532013000 host 10.0.0.7")
+    out = r.redact("mail carol@acme.example call +15125550143 iban DE89370400440532013000 host 10.0.0.7")
     assert "<<EMAIL_1>>" in out and "carol@acme.example" not in out
     assert "<<PHONE_1>>" in out and "+15125550143" not in out
     assert "<<IBAN_1>>" in out and "DE89370400440532013000" not in out

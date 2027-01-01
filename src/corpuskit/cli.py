@@ -7,7 +7,8 @@ import json
 import sys
 from pathlib import Path
 
-from . import pipeline, style as style_mod
+from . import pipeline
+from . import style as style_mod
 from .eval import acl_leak_check, citation_score, leakage_check
 from .index import Index
 
@@ -21,9 +22,16 @@ def cmd_build(args) -> int:
     names = None
     if args.names:
         names = [ln.strip() for ln in Path(args.names).read_text().splitlines() if ln.strip()]
-    report = pipeline.build(Path(args.input), Path(args.out), acl_cfg=cfg, redact=not args.no_redact,
-                            names=names, max_chars=args.chunk, overlap=args.overlap,
-                            mapping_path=Path(args.mapping) if args.mapping else None)
+    report = pipeline.build(
+        Path(args.input),
+        Path(args.out),
+        acl_cfg=cfg,
+        redact=not args.no_redact,
+        names=names,
+        max_chars=args.chunk,
+        overlap=args.overlap,
+        mapping_path=Path(args.mapping) if args.mapping else None,
+    )
     _print(report)
     return 0
 
@@ -34,7 +42,7 @@ def cmd_search(args) -> int:
     hits = idx.search(args.query, principals=principals, top_k=args.k, exclude_stale=args.exclude_stale)
     for h in hits:
         snip = str(h.get("text", ""))[:200].replace("\n", " ")
-        print("%.4f  %-28s %s" % (h["score"], h["id"], snip))
+        print(f"{h['score']:.4f}  {h['id']:<28} {snip}")
     return 0
 
 
@@ -94,7 +102,9 @@ def main(argv=None) -> int:
 
     e = sub.add_parser("eval", help="citation recall@k on a gold question set")
     e.add_argument("corpus")
-    e.add_argument("--gold", help="gold.json: [{question, expected[], principals[], exclude_stale, must_not_include[]}]")
+    e.add_argument(
+        "--gold", help="gold.json: [{question, expected[], principals[], exclude_stale, must_not_include[]}]"
+    )
     e.add_argument("--acl", action="append", help="simulate these principals and check ACL leaks")
     e.add_argument("-k", type=int, default=5)
     e.set_defaults(func=cmd_eval)

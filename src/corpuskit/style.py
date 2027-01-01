@@ -9,19 +9,20 @@ from __future__ import annotations
 
 import json
 import random
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Dict, List, Sequence
 
 
-def reply_pairs(corpus: Sequence[Dict[str, object]], min_chars: int = 80,
-                max_prompt_chars: int = 4000) -> List[Dict[str, str]]:
-    by_thread: Dict[str, List[Dict[str, object]]] = {}
+def reply_pairs(
+    corpus: Sequence[dict[str, object]], min_chars: int = 80, max_prompt_chars: int = 4000
+) -> list[dict[str, str]]:
+    by_thread: dict[str, list[dict[str, object]]] = {}
     for doc in corpus:
         if doc.get("kind") != "email" or not doc.get("thread_id"):
             continue
         by_thread.setdefault(str(doc["thread_id"]), []).append(doc)
 
-    pairs: List[Dict[str, str]] = []
+    pairs: list[dict[str, str]] = []
     for thread in by_thread.values():
         thread.sort(key=lambda d: str(d.get("date") or ""))
         for a, b in zip(thread, thread[1:]):
@@ -33,23 +34,26 @@ def reply_pairs(corpus: Sequence[Dict[str, object]], min_chars: int = 80,
             b_from = str(b.get("sender") or ((b.get("participants") or [""])[0]))
             if a_from and b_from and a_from == b_from:
                 continue
-            pairs.append({
-                "prompt": "Write the reply to this email.\n\n" + a_body[:max_prompt_chars],
-                "completion": b_body,
-            })
+            pairs.append(
+                {
+                    "prompt": "Write the reply to this email.\n\n" + a_body[:max_prompt_chars],
+                    "completion": b_body,
+                }
+            )
     return pairs
 
 
-def _body(doc: Dict[str, object]) -> str:
+def _body(doc: dict[str, object]) -> str:
     text = str(doc.get("text") or "")
     subject = str(doc.get("subject") or "")
     if subject and text.startswith(subject):
-        text = text[len(subject):]
+        text = text[len(subject) :]
     return text.strip()
 
 
-def write_pairs(pairs: Sequence[Dict[str, str]], out_dir: Path, valid_frac: float = 0.1,
-                seed: int = 7) -> Dict[str, int]:
+def write_pairs(
+    pairs: Sequence[dict[str, str]], out_dir: Path, valid_frac: float = 0.1, seed: int = 7
+) -> dict[str, int]:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     pairs = list(pairs)
@@ -57,15 +61,16 @@ def write_pairs(pairs: Sequence[Dict[str, str]], out_dir: Path, valid_frac: floa
     n_valid = max(1, int(len(pairs) * valid_frac)) if len(pairs) > 9 else 0
     valid, train = pairs[:n_valid], pairs[n_valid:]
     for name, rows in (("train", train), ("valid", valid)):
-        with (out_dir / ("%s.jsonl" % name)).open("w") as f:
+        with (out_dir / (f"{name}.jsonl")).open("w") as f:
             for row in rows:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
     return {"train": len(train), "valid": len(valid)}
 
 
-def lora_command(model: str, data_dir: str = "style-data", iters: int = 300,
-                 adapter_path: str = "adapters") -> str:
+def lora_command(model: str, data_dir: str = "style-data", iters: int = 300, adapter_path: str = "adapters") -> str:
     """The MLX-LM command that trains the style adapter on Apple silicon."""
-    return ("mlx_lm lora --model %s --train --data %s "
-            "--adapter-path %s --batch-size 1 --iters %d --save-every 100 "
-            "--num-layers 8 --learning-rate 1e-5" % (model, data_dir, adapter_path, iters))
+    return (
+        f"mlx_lm lora --model {model} --train --data {data_dir} "
+        f"--adapter-path {adapter_path} --batch-size 1 --iters {iters} --save-every 100 "
+        f"--num-layers 8 --learning-rate 1e-5"
+    )
