@@ -77,3 +77,8 @@ def test_chunk_text_hard_splits_a_giant_paragraph():
     assert chunks[0] == "short paragraph"
     assert len(chunks) >= 3
     assert all(len(c) <= 100 for c in chunks)
+
+
+def test_index_tolerates_non_string_chunk_text():
+    idx = Index([{"id": "a", "doc_id": "a", "text": 12345, "acl": ["*"], "status": "active"}])
+    assert [h["id"] for h in idx.search("12345")] == ["a"]

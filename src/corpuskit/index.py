@@ -23,7 +23,7 @@ def tokenize(text: str) -> list[str]:
 class Index:
     def __init__(self, chunks: Sequence[dict[str, object]]) -> None:
         self.chunks = list(chunks)
-        self._tf = [Counter(tokenize(c.get("text", ""))) for c in self.chunks]
+        self._tf = [Counter(tokenize(str(c.get("text") or ""))) for c in self.chunks]
         self._len = [sum(t.values()) for t in self._tf]
         self.avg = (sum(self._len) / len(self._len)) if self._len else 0.0
         df: Counter = Counter()
