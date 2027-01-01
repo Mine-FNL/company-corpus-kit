@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .extract import extract_text
 
-DOC_SUFFIXES = {".md", ".txt", ".docx", ".pdf", ".xlsx", ".html", ".htm", ".csv", ".tsv", ".rst", ".log"}
+DOC_SUFFIXES = {".md", ".txt", ".docx", ".pdf", ".xlsx", ".pptx", ".html", ".htm", ".csv", ".tsv", ".rst", ".log"}
 
 _CUT_RE = [
     re.compile(r"(?im)^-{2,}\s*Original Message\s*-{2,}\s*$"),

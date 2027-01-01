@@ -49,7 +49,7 @@ corpuskit lora --model mlx-community/Qwen2.5-7B-Instruct-4bit --data style-data
 ## What `build` reads
 
 - **Mail**: Maildir (`cur/ new/ tmp/`), mbox, loose `.eml`
-- **Docs**: `.docx` (zip+XML, no deps), `.xlsx`, `.pdf` (pypdf), `.md`, `.txt`,
+- **Docs**: `.docx` (zip+XML, no deps), `.xlsx`, `.pptx` (zip+XML, no deps), `.pdf` (pypdf), `.md`, `.txt`,
   `.html`, `.csv`
 
 For every email it: strips quoted history (`>` blocks, "On … wrote:",
@@ -143,7 +143,7 @@ on the corpus to "teach" facts.
 
 ## Limits
 
-- No Outlook `.msg`; no `.pptx`; no encrypted PDFs.
+- No Outlook `.msg`; no encrypted PDFs.
 - PII detection is pattern-based — names without `--names`, addresses and
   free-form personal data are missed. Review before indexing real HR data.
 - ACLs are path-based, not per-message participant-based (extend `acl_for`).

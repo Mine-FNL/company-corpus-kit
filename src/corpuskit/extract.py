@@ -1,6 +1,6 @@
 """Text extraction for office documents, with no third-party imports at core.
 
-.docx / .xlsx are zip+XML, so they are parsed with the standard library.
+.docx / .xlsx / .pptx are zip+XML, so they are parsed with the standard library.
 .pdf needs pypdf (optional extra); .html / .md / .txt / .csv are plain text.
 """
 
@@ -14,6 +14,7 @@ from xml.etree import ElementTree as ET
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _S = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+_A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 
 
 def _docx_text(path: Path) -> str:
@@ -51,6 +52,31 @@ def _xlsx_text(path: Path) -> str:
         return "\n".join(out)
 
 
+def _slide_number(name: str) -> int:
+    m = re.search(r"slide(\d+)\.xml$", name)
+    return int(m.group(1)) if m else 0
+
+
+def _pptx_text(path: Path) -> str:
+    """Slide text: one line per <a:p> paragraph, slides separated by a blank line."""
+    with zipfile.ZipFile(path) as z:
+        slides = sorted(
+            (n for n in z.namelist() if n.startswith("ppt/slides/slide") and n.endswith(".xml")),
+            key=_slide_number,
+        )
+        blocks = []
+        for name in slides:
+            root = ET.fromstring(z.read(name))
+            paras = []
+            for p in root.iter(_A + "p"):
+                text = "".join(t.text or "" for t in p.iter(_A + "t"))
+                if text.strip():
+                    paras.append(text)
+            if paras:
+                blocks.append("\n".join(paras))
+    return "\n\n".join(blocks)
+
+
 def _pdf_text(path: Path) -> str:
     try:
         from pypdf import PdfReader
@@ -80,6 +106,8 @@ def extract_text(path: Path) -> str:
             return _docx_text(path)
         if suffix == ".xlsx":
             return _xlsx_text(path)
+        if suffix == ".pptx":
+            return _pptx_text(path)
         if suffix == ".pdf":
             return _pdf_text(path)
         if suffix in (".html", ".htm"):

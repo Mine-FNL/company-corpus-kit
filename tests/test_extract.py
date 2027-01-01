@@ -141,3 +141,39 @@ def test_broken_docx_returns_empty(tmp_path):
     p = tmp_path / "broken.docx"
     p.write_bytes(b"not a zip")
     assert extract_text(p) == ""
+
+
+_A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
+_P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
+
+
+def _write_pptx(path: Path, slides: list[list[str]]) -> Path:
+    with zipfile.ZipFile(path, "w") as z:
+        for i, paras in enumerate(slides, start=1):
+            body = "".join(f"<a:p><a:r><a:t>{para}</a:t></a:r></a:p>" for para in paras)
+            xml = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                f'<p:sld xmlns:p="{_P_NS}" xmlns:a="{_A_NS}">'
+                f"<p:cSld><p:spTree>{body}</p:spTree></p:cSld></p:sld>"
+            )
+            z.writestr(f"ppt/slides/slide{i}.xml", xml)
+    return path
+
+
+def test_pptx_groups_paragraphs_and_separates_slides(tmp_path):
+    p = _write_pptx(tmp_path / "deck.pptx", [["Title", "", "First bullet"], ["Second slide"]])
+    assert extract_text(p) == "Title\nFirst bullet\n\nSecond slide"
+
+
+def test_pptx_slides_are_read_in_numeric_order(tmp_path):
+    p = _write_pptx(tmp_path / "many.pptx", [[f"slide {i}"] for i in range(1, 11)])
+    blocks = extract_text(p).split("\n\n")
+    assert len(blocks) == 10
+    assert blocks[0] == "slide 1"
+    assert blocks[-1] == "slide 10"
+
+
+def test_broken_pptx_returns_empty(tmp_path):
+    p = tmp_path / "broken.pptx"
+    p.write_bytes(b"not a zip")
+    assert extract_text(p) == ""
