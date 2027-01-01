@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "corpuskit"
+version = "0.1.0"
+description = "Company-corpus pipeline: emails + documents -> redacted, ACL'd chunks for local RAG, plus reply pairs for a style LoRA."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+pdf = ["pypdf"]
+dev = ["pytest"]
+train = ["mlx-lm"]
+
+[project.scripts]
+corpuskit = "corpuskit.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
