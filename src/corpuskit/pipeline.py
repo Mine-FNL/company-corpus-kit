@@ -67,6 +67,19 @@ def chunk_text(text: str, max_chars: int = DEFAULT_CHUNK, overlap: int = DEFAULT
     return chunks
 
 
+def _unique_id(did: str, seen: set[str]) -> str:
+    """Keep document ids unique: two messages can carry the same Message-ID."""
+    if did not in seen:
+        seen.add(did)
+        return did
+    n = 2
+    while f"{did}-{n}" in seen:
+        n += 1
+    did = f"{did}-{n}"
+    seen.add(did)
+    return did
+
+
 def build(
     root: Path,
     out: Path,
@@ -86,11 +99,13 @@ def build(
 
     corpus: list[dict[str, object]] = []
     chunks: list[dict[str, object]] = []
+    seen_ids: set[str] = set()
     for rec in records:
         if rec.get("kind") == "email":
             text = "\n".join(x for x in [rec.get("subject") or "", rec.get("body") or ""] if x)
             did = rec.get("message_id") or doc_id(text, rec.get("source", ""))
             did = re.sub(r"[^A-Za-z0-9_.\-]", "_", str(did))[:64]
+            did = _unique_id(did, seen_ids)
             source = str(rec.get("source", ""))
             doc = {
                 "id": did,
@@ -107,7 +122,7 @@ def build(
             text = str(rec.get("text", ""))
             source = str(rec.get("source", ""))
             doc = {
-                "id": doc_id(text, source),
+                "id": _unique_id(doc_id(text, source), seen_ids),
                 "kind": "doc",
                 "source": source,
                 "date": "",
