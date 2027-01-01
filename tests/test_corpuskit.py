@@ -109,18 +109,17 @@ def test_chunking_splits_long_text():
 def test_duplicate_message_ids_get_distinct_doc_ids(tmp_path):
     root = tmp_path / "company"
     (root / "mail").mkdir(parents=True)
-    for i, body in enumerate(("first copy", "second copy")):
-        (root / "mail" / ("m%d.eml" % i)).write_bytes(
+    for i, body in enumerate(("first copy", "second copy", "third copy")):
+        (root / "mail" / f"m{i}.eml").write_bytes(
             (
-                "Message-ID: <dup@corp>\r\nFrom: a@x.com\r\nTo: b@y.com\r\nSubject: s%d\r\n"
-                "Date: Mon, 05 Jan 2026 09:0%d:00 +0000\r\nContent-Type: text/plain\r\n\r\n%s\r\n"
-                % (i, i, body)
+                f"Message-ID: <dup@corp>\r\nFrom: a@x.com\r\nTo: b@y.com\r\nSubject: s{i}\r\n"
+                f"Date: Mon, 05 Jan 2026 09:0{i}:00 +0000\r\nContent-Type: text/plain\r\n\r\n{body}\r\n"
             ).encode()
         )
     out = tmp_path / "out"
     report = pipeline.build(root, out, mapping_path=tmp_path / "map.json")
     corpus = _load(out / "corpus.jsonl")
     chunks = _load(out / "chunks.jsonl")
-    assert report["emails"] == 2
-    assert len({c["id"] for c in corpus}) == 2
+    assert report["emails"] == 3
+    assert len({c["id"] for c in corpus}) == 3
     assert len({c["id"] for c in chunks}) == len(chunks)
