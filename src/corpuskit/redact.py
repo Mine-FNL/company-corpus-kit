@@ -93,7 +93,7 @@ class Redactor:
                 out[key] = self.redact(out[key])  # type: ignore[arg-type]
         for key in ("from", "to", "cc", "participants"):
             if isinstance(out.get(key), list):
-                out[key] = [self.redact(v) for v in out[key]]  # type: ignore[index]
+                out[key] = [self.redact(v) if isinstance(v, str) else v for v in out[key]]  # type: ignore[index]
         if isinstance(out.get("sender"), str):
             out["sender"] = self.redact(out["sender"])  # type: ignore[arg-type]
         return out

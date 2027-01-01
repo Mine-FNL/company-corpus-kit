@@ -129,3 +129,9 @@ def test_save_tokens_lists_tokens_without_originals(tmp_path):
     assert json.loads(body) == sorted(r.mapping)
     assert all(t.startswith("<<") for t in json.loads(body))
     assert "carol@acme.example" not in body
+
+
+def test_redact_record_leaves_non_string_list_values_alone():
+    r = Redactor()
+    out = r.redact_record({"participants": ["Alice Smith", 123, None]})
+    assert out["participants"] == ["Alice Smith", 123, None]
