@@ -1,6 +1,7 @@
 # company-corpus-kit
 [![CI](https://github.com/Mine-FNL/company-corpus-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/Mine-FNL/company-corpus-kit/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/Mine-FNL/company-corpus-kit/blob/main/LICENSE)
+[![Docs](https://img.shields.io/badge/docs-site-blue)](https://mine-fnl.github.io/company-corpus-kit/)
 
 Turn a company's **email archive + document tree** into a redacted, ACL-tagged,
 chunked corpus for a **local** RAG stack — plus reply pairs for a small **style**
