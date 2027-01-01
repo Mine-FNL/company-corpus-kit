@@ -21,7 +21,7 @@ def tokenize(text: str) -> list[str]:
 
 
 class Index:
-    def __init__(self, chunks: Sequence[dict[str, object]]):
+    def __init__(self, chunks: Sequence[dict[str, object]]) -> None:
         self.chunks = list(chunks)
         self._tf = [Counter(tokenize(c.get("text", ""))) for c in self.chunks]
         self._len = [sum(t.values()) for t in self._tf]

@@ -43,7 +43,7 @@ def _luhn_ok(digits: str) -> bool:
 class Redactor:
     """Replace PII with tokens, remembering the original values in a mapping."""
 
-    def __init__(self, names: list[str] | None = None):
+    def __init__(self, names: list[str] | None = None) -> None:
         self.mapping: dict[str, str] = {}
         self._reverse: dict[str, str] = {}
         self._names = [n for n in (names or []) if n.strip()]
