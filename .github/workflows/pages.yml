@@ -1,0 +1,57 @@
+name: pages
+
+# Publish docs/ as the gh-pages branch root whenever docs/ (or this workflow)
+# changes on main. The site is plain static HTML, so there is no build step.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish docs/ to gh-pages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Publish docs/ as the gh-pages root (force-orphan)
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if [ ! -f docs/index.html ]; then
+            echo "ERROR: docs/index.html missing; aborting push" >&2
+            exit 1
+          fi
+          touch docs/.nojekyll
+          # Copy the site aside, then publish ONLY those files at the branch
+          # root — the repo source is deliberately not carried onto gh-pages.
+          rm -rf /tmp/_site && mkdir -p /tmp/_site
+          cp -R docs/. /tmp/_site/
+          git checkout --quiet --orphan gh-pages
+          git rm -rf --quiet --cached . || true
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -R /tmp/_site/. .
+          git add -A
+          git commit --quiet -m "docs: publish site (commit ${GITHUB_SHA})"
+          git push --quiet --force origin HEAD:gh-pages
+
+      - name: Verify deployed URL
+        run: |
+          sleep 20
+          if curl -sfL "https://mine-fnl.github.io/company-corpus-kit/" -o /tmp/idx.html; then
+            echo "ok: served $(grep -oE '<title>[^<]*</title>' /tmp/idx.html | head -1)"
+          else
+            echo "WARN: site not reachable yet — Pages may still be building." >&2
+          fi
