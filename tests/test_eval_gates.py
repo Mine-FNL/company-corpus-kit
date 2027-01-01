@@ -3,7 +3,7 @@
 import json
 
 from corpuskit import pipeline
-from corpuskit.eval import acl_leak_check, run_gold, stale_check
+from corpuskit.eval import acl_leak_check, citation_score, run_gold, stale_check
 from corpuskit.index import Index
 
 
@@ -82,3 +82,78 @@ def test_chunk_text_hard_splits_a_giant_paragraph():
 def test_index_tolerates_non_string_chunk_text():
     idx = Index([{"id": "a", "doc_id": "a", "text": 12345, "acl": ["*"], "status": "active"}])
     assert [h["id"] for h in idx.search("12345")] == ["a"]
+
+
+def test_citation_score_skips_malformed_gold_items():
+    idx = Index([{"id": "a", "doc_id": "a", "text": "holiday policy", "acl": ["*"], "status": "active"}])
+    gold = [{"expected": ["a"]}, "not-an-object", None, {"question": None}, {"question": "   "}]
+    assert citation_score(idx, gold) == {"n": 0, "recall": 0.0, "mrr": 0.0, "rows": []}
+
+
+def test_citation_score_with_empty_or_none_gold():
+    empty = {"n": 0, "recall": 0.0, "mrr": 0.0, "rows": []}
+    assert citation_score(Index([]), []) == empty
+    assert citation_score(Index([]), None) == empty
+
+
+def test_citation_score_normalises_non_list_fields():
+    idx = Index([{"id": "a", "doc_id": "a", "text": "holiday policy", "acl": ["*"], "status": "active"}])
+    out = citation_score(
+        idx,
+        [{"question": "holiday policy", "expected": ["a", 5], "principals": "group:hr", "must_not_include": "b"}],
+    )
+    assert out["n"] == 1
+    row = out["rows"][0]
+    assert row["expected"] == ["a"]
+    assert row["rank"] == 1
+    assert row["leaked_forbidden"] == []
+
+
+def test_citation_score_ignores_unusable_field_types():
+    idx = Index([{"id": "a", "doc_id": "a", "text": "holiday policy", "acl": ["*"], "status": "active"}])
+    out = citation_score(idx, [{"question": "holiday policy", "expected": 5, "principals": {"a": 1}}])
+    assert out["n"] == 1
+    assert out["rows"][0]["expected"] == []
+    assert out["rows"][0]["rank"] == 0
+
+
+def test_run_gold_tolerates_malformed_gold(tmp_path):
+    idx = Index([{"id": "a", "doc_id": "a", "text": "holiday policy", "acl": ["*"], "status": "active"}])
+    empty = {"n": 0, "recall": 0.0, "mrr": 0.0, "rows": []}
+    for content in ("null", "{}", '"a string"', "[1, 2]", '[{"expected": ["a"]}]', "not json at all"):
+        p = tmp_path / "gold.json"
+        p.write_text(content)
+        assert run_gold(p, idx) == empty
+    assert run_gold(None, idx) == empty
+    assert run_gold(tmp_path / "missing.json", idx) == empty
+
+
+def test_acl_leak_check_tolerates_bad_records():
+    class WeirdIndex:
+        def search(self, query, principals=None, top_k=20):
+            return [
+                None,
+                "not-a-record",
+                {"id": "x"},
+                {"id": "y", "acl": "group:hr"},
+                {"id": "z", "acl": 5},
+                {"id": "w", "acl": ["group:hr", 5]},
+            ]
+
+    leaks = acl_leak_check(WeirdIndex(), ["group:all"])
+    assert {leak["chunk"] for leak in leaks} == {"y"}
+    assert all(leak["acl"] == ["group:hr"] for leak in leaks)
+
+
+def test_acl_leak_check_with_no_records_returns_empty():
+    class EmptyIndex:
+        def search(self, query, principals=None, top_k=20):
+            return None
+
+    assert acl_leak_check(EmptyIndex(), ["group:all"]) == []
+
+
+def test_acl_leak_check_without_principals_does_not_crash():
+    idx = Index([{"id": "a", "doc_id": "a", "text": "salary", "acl": ["group:hr"], "status": "active"}])
+    leaks = acl_leak_check(idx, None)
+    assert leaks and {leak["chunk"] for leak in leaks} == {"a"}
