@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAQ &amp; limits — company-corpus-kit</title>
+<meta name="description" content="What company-corpus-kit does not support, and answers to common questions.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+<nav>
+  <a href="index.html">Home</a>
+  <a href="architecture.html">Architecture</a>
+  <a href="cli.html">CLI reference</a>
+  <a href="schema.html">Data schema</a>
+  <a href="faq.html">FAQ &amp; limits</a>
+</nav>
+
+<header class="sub">
+  <h1>FAQ &amp; limits</h1>
+  <p class="tag">What is not supported, and the questions that come up when a document does not
+     show up where you expect it.</p>
+</header>
+
+<h2>Limits</h2>
+<ul>
+  <li>No Outlook <code>.msg</code>; no encrypted PDFs.</li>
+  <li>PII detection is pattern-based — names are only caught when <code>--names</code> is supplied,
+      and addresses and free-form personal data are missed. Review before indexing real HR data.</li>
+  <li>ACLs are path-based, not per-message participant-based (extend <code>acl_for</code>).</li>
+  <li>Chunking is paragraph-aware; there is no semantics and no embedder — that is the next layer
+      (swap <code>Index</code> for a vector store, keep the ACL filter).</li>
+</ul>
+
+<h2>FAQ</h2>
+
+<h3>Do I need a vector database?</h3>
+<p>No. <code>Index</code> is a small BM25 reference implementation with per-chunk ACLs, and the
+   gates run against it — that is what lets <code>eval</code> work without any external service.</p>
+
+<h3>Does it run offline?</h3>
+<p>The core is standard library only. <code>.pdf</code> input needs the optional
+   <code>pypdf</code> extra; everything else — including <code>.docx</code>, <code>.xlsx</code> and
+   <code>.pptx</code> — is parsed with <code>zipfile</code> and <code>ElementTree</code>.</p>
+
+<h3>Where does the redaction mapping go, and can I commit it?</h3>
+<p>It is written to <code>--mapping</code> (default <code>../redaction-map.json</code>, mode 600),
+   outside the corpus directory. It holds the original values, so it must never be committed or
+   shared. <code>redaction-tokens.json</code> inside the corpus holds only the token list.</p>
+
+<h3>Why is a document missing from search results?</h3>
+<p>Either the ACL filter dropped it — a chunk is visible only when its ACL contains <code>*</code>
+   or intersects the principals you passed with <code>--as</code> — or it is
+   <code>superseded</code> and you passed <code>--exclude-stale</code>.</p>
+
+<h3>Why did <code>build</code> report zero documents?</h3>
+<p>The input must be an existing directory (otherwise the command exits 2), and documents whose
+   extracted text is blank are skipped.</p>
+
+<h3>What happens if two emails share a Message-ID?</h3>
+<p>They stay in the same thread, but their document ids are made unique
+   (<code>&lt;id&gt;</code>, <code>&lt;id&gt;-2</code>, …) so chunks and eval expectations cannot
+   collide.</p>
+
+<h3>What if a header is malformed?</h3>
+<p>That header is treated as empty and the build continues — one bad message never aborts the run.</p>
+
+<h3>Why was a name not redacted?</h3>
+<p><code>PERSON</code> redaction only fires for names you supply with <code>--names</code>;
+   everything else is pattern-based.</p>
+
+<h3>How is the style validation split chosen?</h3>
+<p>Pairs are shuffled with a fixed seed and split by <code>--valid-frac</code>; a validation file is
+   only written when there are more than nine pairs.</p>
+
+<h3>Can I use this to teach a model facts?</h3>
+<p>No — that is the point of the split. The corpus is the knowledge source for retrieval; the style
+   adapter only learns voice.</p>
+
+<footer>
+  <p>MIT licensed · <a href="index.html">Home</a> ·
+     <a href="https://github.com/Mine-FNL/company-corpus-kit">GitHub</a></p>
+</footer>
+
+</div>
+</body>
+</html>

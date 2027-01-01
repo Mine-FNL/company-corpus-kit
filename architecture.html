@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architecture — company-corpus-kit</title>
+<meta name="description" content="How the company-corpus-kit pipeline works: ingest, extract, redact, chunk, index, eval, and the style/LoRA path.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+<nav>
+  <a href="index.html">Home</a>
+  <a href="architecture.html">Architecture</a>
+  <a href="cli.html">CLI reference</a>
+  <a href="schema.html">Data schema</a>
+  <a href="faq.html">FAQ &amp; limits</a>
+</nav>
+
+<header class="sub">
+  <h1>Architecture</h1>
+  <p class="tag">How a mail + document tree becomes a redacted, ACL-tagged corpus — and how the
+     style path stays separate from the knowledge path.</p>
+</header>
+
+<h2>The knowledge path: <code>build</code></h2>
+<p><code>corpuskit build</code> runs six stages over one directory tree. Each stage is a plain
+   function in <code>src/corpuskit/</code>, so the pipeline is inspectable end to end.</p>
+
+<h3>1. Ingest — <code>ingest.collect</code></h3>
+<ul>
+  <li>Finds Maildirs (any directory with both <code>cur/</code> and <code>new/</code>) and reads them
+      through the stdlib <code>mailbox</code> module; also reads loose <code>.eml</code> files,
+      <code>.mbox</code> files, and files named <code>inbox</code>, <code>sent</code> or
+      <code>all mail</code>.</li>
+  <li>Documents are picked up by suffix: <code>.md .txt .docx .pdf .xlsx .pptx .html .htm .csv .tsv
+      .rst .log</code>. A document whose extracted text is blank is skipped.</li>
+  <li>Each email body goes through <code>trim_quotes</code>: <code>&gt;</code> quote lines,
+      "On … wrote:", <code>-----Original Message-----</code>, forwarded-message and Outlook header
+      blocks, <code>-- </code> signatures and "Sent from my iPhone/iPad/Android" /
+      "Get Outlook for …" footers are removed.</li>
+  <li>Headers are read defensively — a malformed header (for example an unparseable
+      <code>Date</code>) is treated as empty instead of aborting the build.</li>
+  <li><code>thread_assign</code> links messages with a union-find over
+      <code>Message-ID</code> / <code>In-Reply-To</code> / <code>References</code>, so reference
+      loops terminate and threads stay stable.</li>
+</ul>
+
+<h3>2. Extract — <code>extract.extract_text</code></h3>
+<ul>
+  <li><code>.docx</code>, <code>.xlsx</code> and <code>.pptx</code> are zip+XML and are parsed with
+      the standard library — no third-party dependency. Slides are read in numeric order
+      (<code>slide2.xml</code> before <code>slide10.xml</code>), one line per
+      <code>&lt;a:p&gt;</code> paragraph, slides separated by a blank line.</li>
+  <li><code>.pdf</code> needs the optional <code>pypdf</code> extra.</li>
+  <li><code>.html</code> drops <code>&lt;script&gt;</code>/<code>&lt;style&gt;</code>, strips tags and
+      unescapes entities; plain-text suffixes are read as-is.</li>
+  <li>Anything unreadable — a broken zip, malformed XML, a missing part — returns
+      <code>""</code> rather than raising.</li>
+</ul>
+
+<h3>3. Redact — <code>redact.Redactor</code></h3>
+<ul>
+  <li>Deterministic classes, applied in a fixed order: <code>EMAIL</code>, <code>IBAN</code>,
+      <code>IPV4</code>, <code>CARD</code> (13–19 digits, Luhn-checked), <code>PHONE</code>,
+      <code>DOB</code>, and optional <code>PERSON</code> from <code>--names</code>.</li>
+  <li>Tokens are stable across the whole corpus: the same value always maps to the same token
+      (<code>&lt;&lt;EMAIL_1&gt;&gt;</code>), and redaction is idempotent.</li>
+  <li>The token → original mapping is written to a separate file (<code>--mapping</code>, default
+      <code>../redaction-map.json</code>, mode 600) that is outside the corpus directory;
+      <code>redaction-tokens.json</code> inside the corpus holds the token list only.</li>
+</ul>
+
+<h3>4. Chunk — <code>pipeline.chunk_text</code></h3>
+<ul>
+  <li>Paragraph-aware packing up to <code>--chunk</code> (default 1500) characters with
+      <code>--overlap</code> (default 200); a paragraph longer than the limit is hard-split.</li>
+  <li>Each chunk keeps the document's ACL and status, and gets the id
+      <code>&lt;doc_id&gt;#&lt;n&gt;</code>.</li>
+</ul>
+
+<h3>5. ACL and status — <code>pipeline.acl_for</code> / <code>is_stale</code></h3>
+<ul>
+  <li>Glob rules are evaluated <strong>first match wins</strong>, falling back to
+      <code>default</code>; <code>*</code> means public.</li>
+  <li>Documents matching a <code>stale</code> glob are written with status
+      <code>superseded</code> so the index can exclude them.</li>
+  <li>Document ids are made unique: two messages that share a <code>Message-ID</code> get
+      <code>&lt;id&gt;</code> and <code>&lt;id&gt;-2</code>, and both stay in the same thread.</li>
+</ul>
+
+<h3>6. Outputs</h3>
+<p><code>out/corpus.jsonl</code> (one record per email or document),
+   <code>out/chunks.jsonl</code>, <code>out/redaction-tokens.json</code> and
+   <code>out/report.json</code> — see <a href="schema.html">Data schema</a>.</p>
+
+<h2>Retrieval: <code>index.Index</code></h2>
+<p>A small BM25 reference implementation (k1 = 1.5, b = 0.75) with per-chunk ACLs and
+   stale-document exclusion. It needs no vector database, which is what lets the gates run
+   anywhere; a real vector store can replace it as long as the ACL filter is kept.
+   <code>search</code> filters by principals (<code>*</code> or an intersecting principal) and can
+   drop <code>superseded</code> chunks with <code>--exclude-stale</code>.</p>
+
+<h2>The gates: <code>eval</code></h2>
+<ul>
+  <li><code>citation_score</code> — recall@k and MRR of the expected <code>doc_id</code>s for a gold
+      question set.</li>
+  <li><code>acl_leak_check</code> — searches as the given principals and reports any chunk they may
+      not see.</li>
+  <li><code>leakage_check</code> — flags answers that contain a pre-redaction value.</li>
+  <li><code>stale_check</code> — scores with stale documents excluded.</li>
+</ul>
+
+<h2>The voice path: <code>style</code> and <code>lora</code></h2>
+<ul>
+  <li><code>reply_pairs</code> walks each thread in date order and emits
+      <code>(prompt, completion)</code> pairs where message A is answered by message B from a
+      <em>different</em> sender; both bodies must be at least <code>--min-chars</code> (default 80)
+      and the prompt is truncated to 4000 characters.</li>
+  <li><code>write_pairs</code> shuffles with a fixed seed and writes MLX-LM
+      <code>train.jsonl</code> / <code>valid.jsonl</code>; a validation split is only created when
+      there are more than nine pairs.</li>
+  <li><code>lora_command</code> prints the <code>mlx_lm lora …</code> command for the style adapter.</li>
+</ul>
+<p class="note">The style adapter learns voice. Facts stay in the index — never fine-tune on the
+   corpus to "teach" them.</p>
+
+<footer>
+  <p>MIT licensed · <a href="index.html">Home</a> ·
+     <a href="https://github.com/Mine-FNL/company-corpus-kit">GitHub</a></p>
+</footer>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>company-corpus-kit — redacted, ACL-tagged RAG corpus from company email + docs</title>
+<meta name="description" content="Turn a company's email archive and document tree into a redacted, ACL-tagged, chunked corpus for a local RAG stack, plus reply pairs for a small style LoRA.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+<nav>
+  <a href="index.html">Home</a>
+  <a href="architecture.html">Architecture</a>
+  <a href="cli.html">CLI reference</a>
+  <a href="schema.html">Data schema</a>
+  <a href="faq.html">FAQ &amp; limits</a>
+</nav>
+
+<header>
+  <h1>company-corpus-kit</h1>
+  <p class="tag">Turn a company's email archive + document tree into a redacted, ACL-tagged,
+     chunked corpus for a <strong>local</strong> RAG stack — plus reply pairs for a small
+     <strong>style</strong> LoRA.</p>
+  <p class="badges">
+    <img alt="CI" src="https://github.com/Mine-FNL/company-corpus-kit/actions/workflows/ci.yml/badge.svg">
+    <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg">
+    <img alt="latest release" src="https://img.shields.io/github/v/release/Mine-FNL/company-corpus-kit">
+  </p>
+  <div class="cta">
+    <a class="btn star" href="https://github.com/Mine-FNL/company-corpus-kit">⭐ Star this repo</a>
+    <a class="btn" href="#quickstart">Quickstart</a>
+    <a class="btn" href="architecture.html">How it works</a>
+  </div>
+  <p class="note">Standard library only at the core; <code>.pdf</code> input needs <code>pypdf</code>.</p>
+</header>
+
+<h2>What it does</h2>
+<p>Two jobs, deliberately kept apart:</p>
+<ul>
+  <li><code>build</code> → <strong>RAG corpus</strong> — the knowledge path.</li>
+  <li><code>style</code> → <strong>reply pairs</strong> → MLX LoRA — the voice path.</li>
+</ul>
+<p>Fine-tuning is the wrong tool for knowledge, so the corpus exists to be retrieved:</p>
+<div class="grid">
+  <div class="card"><h3>freshness</h3><p>A new document is in the index in seconds. Fine-tuning means retraining.</p></div>
+  <div class="card"><h3>provenance</h3><p>Every answer cites a <code>doc_id</code>. A fine-tune gives no citation.</p></div>
+  <div class="card"><h3>revocation</h3><p>Delete the chunk and it is gone. A fine-tune cannot unlearn.</p></div>
+  <div class="card"><h3>PII</h3><p>Redacted before it ever hits the index, not baked into the weights.</p></div>
+  <div class="card"><h3>cost</h3><p>Bytes of disk, not GPU hours.</p></div>
+</div>
+
+<h2 id="quickstart">Quickstart</h2>
+<div class="install">
+  <pre id="install-cmd"><code>python -m pip install -e ".[dev]"</code></pre>
+  <button class="copy" id="copy-btn" type="button">Copy</button>
+</div>
+<p class="note">Or run it straight from a checkout with <code>PYTHONPATH=src python -m corpuskit</code>.</p>
+<pre><code>python examples/demo.py     # generates a fake company and runs every gate
+pytest -q</code></pre>
+<p>Output of <code>python examples/demo.py</code>:</p>
+<pre><code>build: {"documents": 6, "emails": 2, "docs": 4, "chunks": 6, "redactions": 6,
+        "superseded": 1, "acl_values": ["group:all", "group:hr", "group:legal"]}
+
+search as group:all  -> []
+search as group:hr   -> ['docs/hr/handbook-2023.md', 'docs/hr/handbook.md']
+stale excluded?      -> True
+acl leaks for all    -> []
+
+citation: {"n": 1, "recall": 1.0, "mrr": 1.0}
+style pairs: {'train': 1, 'valid': 0}
+leak check (clean): []
+leak check (dirty): 1 hit(s)</code></pre>
+<p>A real run:</p>
+<pre><code>corpuskit build /path/to/company -o out --acl acl.json --names names.txt
+corpuskit search out "what is the holiday policy" --as group:hr -k 5 --exclude-stale
+corpuskit eval out --gold gold.json --acl group:all
+corpuskit leak redaction-map.json answers.txt
+corpuskit style out -o style-data
+corpuskit lora --model mlx-community/Qwen2.5-7B-Instruct-4bit --data style-data</code></pre>
+
+<h2>What <code>build</code> reads</h2>
+<ul>
+  <li><strong>Mail</strong> — Maildir (<code>cur/ new/ tmp/</code>), mbox, loose <code>.eml</code>.</li>
+  <li><strong>Docs</strong> — <code>.docx</code>, <code>.xlsx</code>, <code>.pptx</code> (all zip+XML, no deps),
+      <code>.pdf</code> (pypdf), <code>.md</code>, <code>.txt</code>, <code>.html</code>, <code>.csv</code>.</li>
+</ul>
+<p>For every email it strips quoted history (<code>&gt;</code> blocks, "On … wrote:",
+   "-----Original Message-----", Outlook headers), drops signatures and mobile footers,
+   links the thread by <code>Message-ID</code> / <code>In-Reply-To</code> / <code>References</code>,
+   then redacts. See <a href="architecture.html">Architecture</a> for the full flow.</p>
+
+<h2>Redaction</h2>
+<p>Deterministic regex classes; tokens are stable across the whole corpus
+   (same value ⇒ same token).</p>
+<div class="grid">
+  <div class="card"><h3>EMAIL</h3><p><code>carol@acme.example → &lt;&lt;EMAIL_1&gt;&gt;</code></p></div>
+  <div class="card"><h3>PHONE</h3><p><code>+15125550143 → &lt;&lt;PHONE_1&gt;&gt;</code></p></div>
+  <div class="card"><h3>CARD</h3><p>13–19 digits, Luhn-checked.</p></div>
+  <div class="card"><h3>IBAN</h3><p>Country code, check digits, account identifier.</p></div>
+  <div class="card"><h3>IPV4</h3><p>Dotted-quad addresses.</p></div>
+  <div class="card"><h3>DOB</h3><p>ISO dates in <code>YYYY-MM-DD</code> form.</p></div>
+  <div class="card"><h3>PERSON</h3><p>Optional — only from the names given to <code>--names</code>.</p></div>
+</div>
+<p class="note">The token → original mapping is written to a <strong>separate</strong> file
+   (<code>--mapping</code>, default <code>../redaction-map.json</code>, mode 600) that is not in the
+   corpus directory and must never be committed. <code>out/redaction-tokens.json</code> holds the
+   token list only.</p>
+
+<h2>ACLs</h2>
+<pre><code>{
+  "default": ["group:all"],
+  "rules": [
+    {"glob": "docs/hr/salaries.csv", "acl": ["group:hr"]},
+    {"glob": "docs/hr/**",            "acl": ["group:hr", "group:legal"]}
+  ],
+  "stale": ["docs/hr/handbook-2023.md"]
+}</code></pre>
+<ul>
+  <li>Rules are evaluated <strong>first match wins</strong> — put specific globs before broad ones.</li>
+  <li><code>*</code> means public; otherwise a chunk is visible only if the caller's principals
+      intersect the chunk ACL.</li>
+  <li><code>stale</code> marks documents as <code>superseded</code>: the index can exclude them.</li>
+</ul>
+
+<h2>The gates</h2>
+<p>RAG fails silently, so the repo ships its own gates and never lets an answer out without evidence.</p>
+<div class="grid">
+  <div class="card"><h3>citation_score</h3><p>recall@k / MRR — does the right <code>doc_id</code> come back for a gold question?</p></div>
+  <div class="card"><h3>acl_leak_check</h3><p>Can a principal retrieve a chunk it is not allowed to see?</p></div>
+  <div class="card"><h3>leakage_check</h3><p>Does any answer contain a pre-redaction value (PII leaking back in)?</p></div>
+  <div class="card"><h3>stale exclusion</h3><p>After a doc is superseded, does the old one stop being returned?</p></div>
+</div>
+
+<h2>Style LoRA</h2>
+<p><code>style</code> builds <code>(prompt, completion)</code> pairs from real threads — message A
+   answered by message B from a different person. Output is MLX-LM JSONL
+   (<code>train.jsonl</code> / <code>valid.jsonl</code>); <code>corpuskit lora</code> prints the
+   training command.</p>
+<p>Train the <strong>style</strong> adapter on a small instruct model, then serve the base model +
+   adapter and keep the RAG index as the knowledge source. Never fine-tune on the corpus to
+   "teach" facts.</p>
+
+<h2>Documentation</h2>
+<div class="grid">
+  <div class="card"><h3><a href="architecture.html">Architecture</a></h3><p>ingest → extract → redact → chunk → index → eval, and the style/LoRA path.</p></div>
+  <div class="card"><h3><a href="cli.html">CLI reference</a></h3><p>every subcommand, flag and default, plus exit codes.</p></div>
+  <div class="card"><h3><a href="schema.html">Data schema</a></h3><p><code>corpus.jsonl</code>, <code>chunks.jsonl</code>, <code>redaction-map.json</code>, <code>acl.json</code>, <code>gold.json</code>.</p></div>
+  <div class="card"><h3><a href="faq.html">FAQ &amp; limits</a></h3><p>what is not supported, and why a document may not show up in search.</p></div>
+</div>
+
+<h2>By the numbers</h2>
+<div class="stats">
+  <div class="stat"><b>0</b><span>core runtime dependencies</span></div>
+  <div class="stat"><b>7</b><span>redaction classes</span></div>
+  <div class="stat"><b>4</b><span>eval gates</span></div>
+  <div class="stat"><b>1500</b><span>chars per chunk</span></div>
+</div>
+
+<footer>
+  <p>MIT licensed · built and maintained by <a href="https://github.com/Mine-FNL">Mine-FNL</a> ·
+     <a href="https://github.com/Mine-FNL/company-corpus-kit/blob/main/README.md">README</a></p>
+  <p><a href="https://github.com/Mine-FNL/company-corpus-kit">⭐ Star company-corpus-kit on GitHub</a></p>
+</footer>
+
+</div>
+<script>
+  document.getElementById('copy-btn').addEventListener('click', function () {
+    var text = document.getElementById('install-cmd').innerText.trim();
+    var btn = this;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        btn.textContent = 'Copied ✓';
+        setTimeout(function () { btn.textContent = 'Copy'; }, 1600);
+      });
+    } else {
+      var r = document.createRange();
+      r.selectNode(document.getElementById('install-cmd'));
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(r);
+      btn.textContent = 'Selected — press ⌘/Ctrl+C';
+    }
+  });
+</script>
+</body>
+</html>
